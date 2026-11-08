@@ -1,7 +1,14 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  cloneElement,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 type DropdownProps = {
-  trigger: ReactNode;
+  trigger: ReactElement<{ onClick?: () => void }>;
   children: ReactNode;
   align?: "left" | "right";
 };
@@ -23,9 +30,14 @@ export function Dropdown({ trigger, children, align }: DropdownProps) {
 
   return (
     <div className="dropdown" ref={ref}>
-      <div onClick={() => setOpen((prev) => !prev)}>{trigger}</div>
+      <div>
+        {cloneElement(trigger, {
+          onClick: () => setOpen((prev) => !prev),
+        })}
+      </div>
       {open && (
         <div
+          role="menu"
           className={`dropdown-menu${align === "right" ? " dropdown-menu-right" : ""}`}
           onClick={() => setOpen(false)}
         >

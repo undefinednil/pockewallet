@@ -21,7 +21,7 @@ export function MonthlyYearlyTable({
   const [settings] = useState<Settings.Settings>(Settings.read());
 
   const data = useMemo<MonthlyYearlyData[]>(() => {
-    // @ts-ignore
+    // @ts-expect-error
     const grouped = Object.groupBy(displayData, (expense) => {
       const time = unixToLocalTime(expense.timestamp);
       return isMonthly ? time.month : time.year;

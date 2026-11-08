@@ -40,6 +40,7 @@ export function LeftDrawer() {
 
       <div
         className={`drawer-overlay${isOpen ? " open" : ""}`}
+        aria-hidden="true"
         onClick={onClose}
       />
       <div className={`drawer-content${isOpen ? " open" : ""}`}>

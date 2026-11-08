@@ -3,7 +3,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "suspicious": {
         "noExplicitAny": "warn"
       },
@@ -21,9 +21,7 @@
     "indentStyle": "space",
     "indentWidth": 2
   },
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -35,12 +33,13 @@
     }
   },
   "files": {
-    "ignore": [
-      "node_modules",
-      "dist",
-      "bench/dist-*",
-      "tsconfig.*",
-      "src/main.tsx"
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/bench/dist-*",
+      "!**/tsconfig.*",
+      "!**/src/main.tsx"
     ]
   }
 }

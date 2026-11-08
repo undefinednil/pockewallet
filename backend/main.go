@@ -1,0 +1,229 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+const maxBodyBytes = 10 << 20
+
+type Server struct {
+	cfg      *Config
+	store    *Store
+	provider *Provider
+	static   http.Handler
+	logger   *log.Logger
+}
+
+func newServer(cfg *Config, store *Store, provider *Provider, logger *log.Logger) *Server {
+	return &Server{
+		cfg:      cfg,
+		store:    store,
+		provider: provider,
+		static:   newStaticHandler(cfg.StaticPath, logger),
+		logger:   logger,
+	}
+}
+
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	auth := s.authMiddleware
+
+	mux.HandleFunc("GET /health", s.handleHealth)
+
+	for _, prefix := range []string{"", "/api"} {
+		mux.HandleFunc("POST "+prefix+"/authorize", s.handleAuthorize)
+		mux.HandleFunc("POST "+prefix+"/refresh", s.handleRefresh)
+		mux.Handle("GET "+prefix+"/check", auth(http.HandlerFunc(s.handleCheck)))
+		mux.Handle("GET "+prefix+"/me", auth(http.HandlerFunc(s.handleMe)))
+		mux.HandleFunc("GET "+prefix+"/logout", s.handleLogout)
+		mux.Handle("GET "+prefix+"/wallet/info", auth(http.HandlerFunc(s.handleWalletInfo)))
+		mux.Handle("GET "+prefix+"/wallet/expenses/pull", auth(http.HandlerFunc(s.handleExpensesPull)))
+		mux.Handle("POST "+prefix+"/wallet/expenses/push", auth(http.HandlerFunc(s.handleExpensesPush)))
+		mux.Handle("POST "+prefix+"/wallet/expenses/backup", auth(http.HandlerFunc(s.handleExpensesBackup)))
+		mux.Handle("GET "+prefix+"/wallet/other/pull", auth(http.HandlerFunc(s.handleOtherPull)))
+		mux.Handle("POST "+prefix+"/wallet/other/push", auth(http.HandlerFunc(s.handleOtherPush)))
+		mux.Handle("POST "+prefix+"/wallet/other/backup", auth(http.HandlerFunc(s.handleOtherBackup)))
+	}
+
+	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
+	})
+	mux.Handle("/api", notFound)
+	mux.Handle("/api/", notFound)
+	mux.Handle("/wallet", notFound)
+	mux.Handle("/wallet/", notFound)
+	mux.Handle("/", s.static)
+
+	return s.logRequests(corsMiddleware(mux, s.cfg.CORSOrigins))
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		next.ServeHTTP(recorder, r)
+		status := recorder.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		s.logger.Printf("%s %s %d %s", r.Method, r.URL.Path, status, time.Since(start).Round(time.Microsecond))
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(body []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(body)
+}
+
+func corsMiddleware(next http.Handler, origins []string) http.Handler {
+	allowed := map[string]bool{}
+	for _, origin := range origins {
+		if origin != "" {
+			allowed[origin] = true
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" {
+			if !allowed[origin] {
+				writeError(w, http.StatusForbidden, "origin not allowed")
+				return
+			}
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Add("Vary", "Origin")
+		}
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
+				w.Header().Set("Access-Control-Allow-Headers", requested)
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type commonResponse struct {
+	OK  bool   `json:"ok"`
+	Msg string `json:"msg"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONRaw(w http.ResponseWriter, status int, raw json.RawMessage) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(raw)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, commonResponse{OK: false, Msg: msg})
+}
+
+func writeOK(w http.ResponseWriter) {
+	writeJSON(w, http.StatusOK, commonResponse{OK: true, Msg: "ok"})
+}
+
+func writeMsg(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, struct {
+		Msg string `json:"msg"`
+	}{Msg: msg})
+}
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatalf("fatal: %v", err)
+	}
+}
+
+func run() error {
+	cfg, err := LoadConfig()
+	if err != nil {
+		return err
+	}
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+
+	store, err := OpenStore(cfg.SQLitePath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+
+	provider := NewProvider(cfg.OAuthIssuer, cfg.OAuthBaseURL, cfg.OAuthClientID, cfg.OAuthClientSecret, nil)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		for {
+			if err := provider.Refresh(ctx); err == nil {
+				logger.Printf("oauth discovery loaded from %s", cfg.OAuthIssuer)
+				return
+			} else if ctx.Err() != nil {
+				return
+			} else {
+				logger.Printf("oauth discovery unavailable, retrying: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+	}()
+
+	app := newServer(cfg, store, provider, logger)
+	httpServer := &http.Server{
+		Addr:              cfg.HTTPAddress,
+		Handler:           app.handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- httpServer.ListenAndServe() }()
+	logger.Printf("listening on %s", cfg.HTTPAddress)
+
+	select {
+	case err := <-errCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		logger.Print("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+	}
+	return nil
+}

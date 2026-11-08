@@ -171,7 +171,9 @@ select.input {
   font-weight: 500;
   height: 40px;
   font-size: 1rem;
-  transition: border-color 0.15s, outline 0.15s;
+  transition:
+    border-color 0.15s,
+    outline 0.15s;
   color: #1a202c;
   color-scheme: light;
 }

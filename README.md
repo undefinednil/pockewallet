@@ -1,16 +1,18 @@
 # Pockewallet
 
-A simple PWA to track your expenses.
+A simple PWA to track your expenses. Data lives in the browser (localStorage), so the app works offline and without any server. Optional cross-device sync is provided by the self-hosted Go backend in [`backend/`](./backend), which stores data in SQLite and authenticates users through a myoauth OIDC provider.
 
 ## Features
 
 - Expense records with amount, time, and category.
 - Customizable categories.
-- Multiple wallets management.
+- Multiple wallets management, including wallet-to-wallet exchanges.
 - Recurring expenses with automatic tracking.
 - View by day/month/year/search.
-- Pie chart view.
-- Data sync (push/pull) with optional backend.
+- Pie and bar chart views.
+- Synonyms and recent-description completion.
+- Memo and settings.
+- Cross-device sync protected by OIDC login (push/pull/backup per year).
 
 ## Screenshots
 
@@ -20,26 +22,36 @@ A simple PWA to track your expenses.
 
 ![demo3](./demo/demo3.png)
 
+## Architecture
+
+- **Frontend** — React 19 + Vite 7 PWA. All data is stored locally in the browser; sync is opt-in.
+- **Backend** (`backend/`) — Go 1.26 service using only `net/http`, plus a pure-Go SQLite driver (`glebarez/go-sqlite`) and `golang-jwt/jwt/v5`. It serves both the built SPA (`STATIC_PATH`) and the JSON API from the same origin, so browsers call relative `/api/...` paths with cookies.
+- **Auth** — myoauth acts as the OIDC provider. The browser performs the authorization-code + PKCE flow; the backend exchanges the code and keeps access/refresh tokens in HttpOnly cookies. The user id is the verified JWT `sub`; the username comes from the id_token `name` claim.
+- **Production topology** — the Go server serves the static PWA and the API; nginx on the VPS is a pure TLS-terminating reverse proxy and **no longer serves static files**.
+
 ## Development
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v18+)
+- [Node.js](https://nodejs.org/) 20.19+ or 22.12+ (Vite 7 requirement)
+- [Go](https://go.dev/) 1.26+ (only needed for the backend)
 
-### Setup
+### Install
 
 ```bash
 npm install
 ```
 
-Create a `.env` file (optional, for backend sync):
+### Frontend environment variables
 
-```
-VITE_BACKEND_ENDPOINT=http://localhost:8080
-VITE_OAUTH_ISSUER=http://localhost:9090
-VITE_CLIENT_ID=your-client-id
-VITE_REDIRECT=http://localhost:5173
-```
+Copy `.env.dev` to `.env` and fill in the values (`.env` is git-ignored):
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `VITE_OAUTH_ISSUER` | for sync | Public issuer URL of the myoauth server, e.g. `https://auth.example.com`. The browser fetches `/.well-known/openid-configuration` from this origin. |
+| `VITE_CLIENT_ID` | for sync | OAuth client id registered in the myoauth admin console. |
+| `VITE_REDIRECT` | no | Redirect URI for the OAuth flow. Defaults to `window.location.origin` when empty. Must be registered on the OAuth client. |
+| `VITE_BACKEND_ENDPOINT` | dev only | Target of the Vite dev proxy for `/api/*`, e.g. `http://localhost:8080`. Production builds call same-origin relative `/api/...` and do not need this. |
 
 ### Dev server
 
@@ -47,7 +59,7 @@ VITE_REDIRECT=http://localhost:5173
 npm run dev
 ```
 
-This starts Vite at `http://localhost:5173` with HMR. API requests to `/api/*` are proxied to `VITE_BACKEND_ENDPOINT`.
+Vite starts at `http://localhost:5173` with HMR. Requests to `/api/*` are proxied to `VITE_BACKEND_ENDPOINT`, and the `/api` prefix is rewritten away (the Go backend accepts both prefixed and bare paths, so `VITE_BACKEND_ENDPOINT=http://localhost:8080` works).
 
 ### Build
 
@@ -55,25 +67,93 @@ This starts Vite at `http://localhost:5173` with HMR. API requests to `/api/*` a
 npm run build
 ```
 
-Output goes to `dist/`. The build includes:
+Output goes to `dist/` (TypeScript compiled via `tsc -b`, then Vite). The Go backend can serve this directory.
 
-- Compiled TypeScript + React via Vite
-- Static assets from `public/` (icons, manifest, service worker)
+### Backend (local)
 
-### PWA
+```bash
+cd backend
+cp .env.example .env   # set OAUTH_ISSUER, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET
+go run .
+```
 
-The PWA is implemented manually without plugins:
+The server listens on `:8080` and serves the API. To also serve the built SPA, point `STATIC_PATH` at the repo build output, e.g. `STATIC_PATH=../dist go run .`. See [`backend/README.md`](./backend/README.md) for the full configuration reference.
 
-- **`public/manifest.json`** — web app manifest (name, icons, display mode)
-- **`public/sw.js`** — service worker (network-first caching, offline fallback)
-- **`index.html`** — registers the service worker and links the manifest
+## OAuth client setup (operators)
 
-To update the service worker cache version, change `CACHE_NAME` in `public/sw.js`.
+1. In the myoauth admin console, register a client: clientId (e.g. `pockewallet`), secret, redirect URIs = the PWA origins (e.g. `http://localhost:5173` and `https://wallet.example.com`), and access/refresh token ages.
+2. Set backend `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` and frontend `VITE_CLIENT_ID`. Set `VITE_REDIRECT` if the redirect URI is not the page origin.
+3. Add the PWA origins to `MYOAUTH_ALLOWED_ORIGINS` on the myoauth server: the browser fetches `/.well-known/openid-configuration` cross-origin.
+4. If the OAuth server is only reachable internally from the backend (e.g. inside Docker), set `OAUTH_BASE_URL` to the internal base URL (e.g. `http://localhost:20476`). Leave it empty when the public issuer is directly reachable.
 
-### Lint / Format
+## Sync and data model
+
+- **Local-first.** The backend never pulls data on its own; you choose Push/Pull per year on the Sync page. The SQLite schema is fresh — there is no legacy server data to migrate.
+- **Timezone bucketing.** The client sends its `getTimezoneOffset()` (minutes, e.g. `-480` for UTC+8); the server buckets expenses into local years using that offset.
+- **Expenses.** Each user has a live set and a backup set of expenses.
+  - **Push** replaces the target local year's live expenses with the uploaded payload.
+  - **Pull** returns the live expenses for that year and replaces the local year's expenses.
+  - **Backup** snapshots the live year into the backup copy.
+  - **Offload** is client-side only: it removes the local year's expenses to free browser storage, no server call.
+- **Other data.** Categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo are stored as a single JSON payload per user (live plus backup). Push uploads the local state; pull overwrites local state.
+- **Uploading existing data.** After upgrading, a user's existing browser data is not on the server yet — log in and use **Push** on the Sync page for each year plus **Push** for the other data.
+
+## Deployment
+
+The Docker image is a multi-stage build (Node builds the PWA, Go compiles the backend, Alpine runtime). The build context is the repository root.
+
+```bash
+cp backend/.env.example backend/.env   # edit OAUTH_ISSUER, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, ...
+docker compose -f backend/docker-compose.yml up --build
+```
+
+- Compose reads `backend/.env` (`env_file` is relative to the compose file) and maps `backend/data` to `/data` inside the container for SQLite persistence.
+- The container binds `127.0.0.1:8080`; put nginx in front for TLS.
+- Alternatively: `docker build -f backend/Dockerfile -t pockewallet .`
+
+nginx is now a **pure reverse proxy** to `127.0.0.1:8080` — it no longer serves static files, because the Go server serves both the SPA and the API. `client_max_body_size` must match the backend's 10 MB body limit. See [`backend/deploy/nginx.conf.example`](./backend/deploy/nginx.conf.example).
+
+## API reference
+
+All wallet/auth routes exist under both `/api/...` and bare `/...` paths. Auth is a cookie session (`accessToken`/`refreshToken` cookies, HttpOnly) verified server-side against myoauth.
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/authorize` | no | Exchange an OAuth code. Body: `{code, codeVerifier, redirectUri, state}`. Sets session cookies. |
+| POST | `/refresh` | refresh cookie | Refresh the access token via the refresh_token grant; rotates the stored refresh token when the provider returns a new one. |
+| GET | `/check` | yes | `{ok:true}` if the session is valid. |
+| GET | `/me` | yes | `{sub, username}`. |
+| GET | `/logout` | no | Clears session cookies. |
+| GET | `/health` | no | `{ok:true}` health probe (not prefixed). |
+| GET | `/wallet/info?tz=` | yes | Per-year live/backup counts and latest timestamps, plus other-data presence. |
+| GET | `/wallet/expenses/pull?year=&tz=` | yes | `{expenses:[...]}` live expenses for the local year. |
+| POST | `/wallet/expenses/push` | yes | Body: `{year, tz, expenses:[...]}`. Replaces the year's live expenses. |
+| POST | `/wallet/expenses/backup` | yes | Body: `{year, tz}`. Snapshots the live year into backup. |
+| GET | `/wallet/other/pull` | yes | Categories/wallets/etc. JSON payload. |
+| POST | `/wallet/other/push` | yes | Body: other-data fields plus `timestamp` (number) and `settings` (JSON string). |
+| POST | `/wallet/other/backup` | yes | Snapshots live other data into backup. |
+
+## PWA
+
+- `public/manifest.json` — web app manifest (name, icons, display mode).
+- `public/sw.js` — service worker **template**. The `swPrecache` Vite plugin ([`vite.config.ts`](./vite.config.ts)) rewrites `CACHE_NAME` (to a hash of the precache list) and fills `PRECACHE_URLS` with the built asset URLs at build time. Do not edit the cache version by hand.
+- Caching strategy: hashed `/assets/*` JS/CSS bundles are cache-first; all other GET requests use stale-while-revalidate; `/api/` requests bypass the service worker entirely.
+- `index.html` registers the service worker and links the manifest.
+
+## Lint / Format
 
 ```bash
 npm run fix
 ```
 
 Uses [Biome](https://biomejs.dev/) for linting and formatting.
+
+## Backend tests
+
+```bash
+cd backend
+go test ./...
+go vet ./...
+```
+
+The 18 tests are fully offline (no OAuth server or network needed).

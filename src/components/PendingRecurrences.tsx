@@ -119,7 +119,7 @@ export function PendingRecurrences({ onDone, categories, wallets }: Props) {
                   Categories.defaultCategory;
                 const wal = wallets.find((w) => w.id === p.walletId);
                 return (
-                  <tr key={`${p.recurrenceId}-${i}`}>
+                  <tr key={`${p.recurrenceId}-${p.timestamp}`}>
                     <td style={{ whiteSpace: "nowrap" }}>
                       {`${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`}
                     </td>

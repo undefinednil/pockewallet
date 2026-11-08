@@ -1,7 +1,7 @@
 import { ViewMode } from "./consts";
 
 export function getUnix() {
-  return new Date().getTime();
+  return Date.now();
 }
 
 export function getDate() {

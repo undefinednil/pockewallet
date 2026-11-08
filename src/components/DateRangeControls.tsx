@@ -36,7 +36,7 @@ export function DateRangeControls({
       {(viewMode === ViewMode.Monthly || viewMode === ViewMode.Daily) && (
         <select
           className="input"
-          onChange={(e) => setYear(Number.parseInt(e.target.value))}
+          onChange={(e) => setYear(Number.parseInt(e.target.value, 10))}
           value={year}
         >
           {Array.from({ length: yearCount }, (_, i) => (
@@ -49,7 +49,7 @@ export function DateRangeControls({
       {viewMode === ViewMode.Daily && (
         <select
           className="input"
-          onChange={(e) => setMonth(Number.parseInt(e.target.value))}
+          onChange={(e) => setMonth(Number.parseInt(e.target.value, 10))}
           value={month}
         >
           {Array.from({ length: 12 }, (_, i) => (
