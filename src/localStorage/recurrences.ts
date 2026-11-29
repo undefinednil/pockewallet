@@ -102,21 +102,21 @@ export namespace Recurrences {
 
   const MAX_PENDING_PER_RECURRENCE = 500;
 
+  /** Cursor of the first not-yet-generated occurrence of a recurrence. */
+  function firstCursor(rec: Recurrence): LocalTime {
+    if (rec.lastGeneratedDate >= rec.startDate) {
+      return advanceDate(unixToLocalTime(rec.lastGeneratedDate), rec.frequency);
+    }
+    return unixToLocalTime(rec.startDate);
+  }
+
   /** Returns expenses that should have been generated but haven't yet. */
   export function getPendingExpenses(): PendingExpense[] {
     const now = Date.now();
     const pending: PendingExpense[] = [];
 
     for (const rec of readAll()) {
-      let cursor: LocalTime;
-      if (rec.lastGeneratedDate >= rec.startDate) {
-        cursor = advanceDate(
-          unixToLocalTime(rec.lastGeneratedDate),
-          rec.frequency,
-        );
-      } else {
-        cursor = unixToLocalTime(rec.startDate);
-      }
+      let cursor = firstCursor(rec);
 
       let count = 0;
       let ts = localTimeToUnix(cursor);
@@ -165,20 +165,53 @@ export namespace Recurrences {
     writeAll(all);
   }
 
+  /** Returns the next occurrence that has not been generated yet (may be overdue or in the future). */
+  export function getNextOccurrence(rec: Recurrence): PendingExpense {
+    return {
+      recurrenceId: rec.id,
+      description: rec.description,
+      amount: rec.amount,
+      categoryId: rec.categoryId,
+      walletId: rec.walletId,
+      timestamp: localTimeToUnix(firstCursor(rec)),
+    };
+  }
+
+  /**
+   * Creates the next occurrence now (possibly before it is due) and consumes
+   * it, so the due date will not generate a duplicate. The recurrence amount
+   * is updated to the amount that was actually used.
+   */
+  export function createNextOccurrence(
+    recurrenceId: string,
+    timestamp: number,
+    amount: number,
+  ) {
+    const rec = readById(recurrenceId);
+    if (!rec) return;
+    const next = getNextOccurrence(rec);
+    Expenses.write({
+      id: getUuid(),
+      amount,
+      description: rec.description,
+      categoryId: rec.categoryId,
+      walletId: rec.walletId,
+      timestamp,
+      recurrenceId: rec.id,
+    });
+    if (next.timestamp > rec.lastGeneratedDate) {
+      rec.lastGeneratedDate = next.timestamp;
+    }
+    rec.amount = amount;
+    write(rec);
+  }
+
   /** Skip all pending: just advance lastGeneratedDate to now without creating expenses. */
   export function skipPendingExpenses() {
     const now = Date.now();
     const all = readAll();
     for (const rec of all) {
-      let cursor: LocalTime;
-      if (rec.lastGeneratedDate >= rec.startDate) {
-        cursor = advanceDate(
-          unixToLocalTime(rec.lastGeneratedDate),
-          rec.frequency,
-        );
-      } else {
-        cursor = unixToLocalTime(rec.startDate);
-      }
+      let cursor = firstCursor(rec);
       let lastValid = rec.lastGeneratedDate;
       let ts = localTimeToUnix(cursor);
       while (ts <= now) {

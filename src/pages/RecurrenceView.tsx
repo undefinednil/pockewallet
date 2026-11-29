@@ -306,6 +306,81 @@ function AddRecurrenceForm({
   );
 }
 
+function CreateOccurrenceDialog({
+  recurrence,
+  setRecurrences,
+  isOpen,
+  onOpen,
+  onClose,
+}: {
+  recurrence: Recurrences.Recurrence;
+  setRecurrences: Dispatch<SetStateAction<Recurrences.Recurrence[]>>;
+  isOpen: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState<number>(recurrence.amount);
+  const [amountError, setAmountError] = useState(false);
+  const [date, setDate] = useState<number>(Date.now());
+  const idPrefix = useId();
+  const amountInputId = `${idPrefix}-amount`;
+  const dateInputId = `${idPrefix}-date`;
+
+  const next = Recurrences.getNextOccurrence(recurrence);
+  const nextTime = unixToLocalTime(next.timestamp);
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  return (
+    <Dialog
+      submit={() => {
+        if (!amount || Number.isNaN(Number(amount))) {
+          setAmountError(true);
+          return false;
+        }
+        Recurrences.createNextOccurrence(recurrence.id, date, amount);
+        setRecurrences(Recurrences.readAll());
+        return true;
+      }}
+      title="Create Next Occurrence"
+      isOpen={isOpen}
+      onOpen={onOpen}
+      onClose={onClose}
+    >
+      <div className="form-group">
+        <span style={{ color: "#718096", fontSize: "0.9rem" }}>
+          {recurrence.description || "Recurring expense"} — next scheduled{" "}
+          {`${nextTime.year}-${pad(nextTime.month)}-${pad(nextTime.day)}`}
+        </span>
+      </div>
+      <div className="form-group">
+        <label htmlFor={amountInputId}>Amount</label>
+        <input
+          id={amountInputId}
+          className="input"
+          type="number"
+          value={amount || ""}
+          onChange={(e) => setAmount(Number.parseFloat(e.target.value))}
+        />
+        {amountError && <span className="form-error">Invalid amount</span>}
+      </div>
+      <div className="form-group">
+        <label htmlFor={dateInputId}>Date</label>
+        <input
+          id={dateInputId}
+          className="input"
+          type="datetime-local"
+          value={localTimeToInputString(unixToLocalTime(date))}
+          onChange={(e) => setDate(new Date(e.target.value).getTime())}
+        />
+      </div>
+      <span style={{ color: "#718096", fontSize: "0.85rem" }}>
+        The scheduled occurrence is marked as done, so no duplicate is created
+        at its due date. The recurrence amount is updated to the amount above.
+      </span>
+    </Dialog>
+  );
+}
+
 function RecurrenceTable({
   recurrences,
   setRecurrences,
@@ -321,6 +396,13 @@ function RecurrenceTable({
 }) {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [currentId, setCurrentId] = useState(recurrences[0]?.id ?? "");
+  const {
+    isOpen: isCreateOpen,
+    onOpen: onCreateOpen,
+    onClose: onCreateClose,
+  } = useDisclosure();
+  const [createTarget, setCreateTarget] =
+    useState<Recurrences.Recurrence | null>(null);
 
   return (
     <>
@@ -337,6 +419,15 @@ function RecurrenceTable({
           onOpen={onOpen}
           onClose={onClose}
           idValue={currentId}
+        />
+      )}
+      {isCreateOpen && createTarget && (
+        <CreateOccurrenceDialog
+          recurrence={createTarget}
+          setRecurrences={setRecurrences}
+          isOpen={isCreateOpen}
+          onOpen={onCreateOpen}
+          onClose={onCreateClose}
         />
       )}
       <div className="scroll-area">
@@ -395,6 +486,14 @@ function RecurrenceTable({
                         }}
                       >
                         Edit
+                      </DropdownItem>
+                      <DropdownItem
+                        onClick={() => {
+                          setCreateTarget(r);
+                          onCreateOpen();
+                        }}
+                      >
+                        Create next occurrence
                       </DropdownItem>
                       <DropdownItem
                         style={{ color: "#ee0000" }}

@@ -7,7 +7,7 @@ A simple PWA to track your expenses. Data lives in the browser (localStorage), s
 - Expense records with amount, time, and category.
 - Customizable categories.
 - Multiple wallets management, including wallet-to-wallet exchanges.
-- Recurring expenses with automatic tracking.
+- Recurring expenses with automatic tracking, including creating upcoming occurrences early (records a payment before its due date and updates the recurrence amount if the price changed).
 - View by day/month/year/search.
 - Pie and bar chart views.
 - Synonyms and recent-description completion.
