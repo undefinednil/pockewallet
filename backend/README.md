@@ -25,7 +25,7 @@ All configuration is via environment variables. `OAUTH_ISSUER`, `OAUTH_CLIENT_ID
 | `OAUTH_BASE_URL` | no | = `OAUTH_ISSUER` | Optional internal base URL used for discovery / JWKS / token calls when the network path differs from the public issuer (e.g. `http://localhost:20476` inside Docker). |
 | `OAUTH_CLIENT_ID` | yes | — | OAuth client id. Also the expected access-token audience. |
 | `OAUTH_CLIENT_SECRET` | yes | — | OAuth client secret (used as HTTP Basic auth at the token endpoint). |
-| `CORS_ORIGINS` | no | empty | Comma-separated exact allowed origins. Only relevant for cross-origin dev; requests without an `Origin` header are always allowed. |
+| `CORS_ORIGINS` | no | empty | Extra exact allowed origins for cross-origin dev setups. Same-origin requests (matched against the request `Host` and `X-Forwarded-Proto`) are always allowed, and requests without an `Origin` header are always allowed. |
 
 ## Running locally
 
@@ -116,7 +116,7 @@ docker run --env-file backend/.env -p 8080:8080 -v pockewallet-data:/data pockew
 docker compose -f backend/docker-compose.yml up --build
 ```
 
-The image sets `HTTP_ADDRESS=:8080`, `STATIC_PATH=/app/dist`, and `SQLITE_PATH=/data/pockewallet.db`, and has a healthcheck against `/health`.
+The image sets `HTTP_ADDRESS=:8080`, `STATIC_PATH=/app/dist`, and `SQLITE_PATH=/data/pockewallet.db`, and has a healthcheck against `/health`. The compose file pins `STATIC_PATH` and `SQLITE_PATH` through `environment` (which overrides `env_file`), so those keys in `.env` only affect bare-metal runs. If every page returns a JSON `not found`, the static directory was missing — the startup log prints the resolved path.
 
 The container entrypoint starts as root only to repair ownership of `/data` — Docker creates a missing bind-mount directory as root — and then drops privileges to the `app` user via `su-exec`, so a `./data:/data` bind mount works without a manual `chown`. If the database still fails to open with a permission error, make the host directory writable by uid 10001: `sudo chown -R 10001:10001 backend/data`.
 

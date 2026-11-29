@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -17,7 +18,8 @@ type staticHandler struct {
 func newStaticHandler(staticPath string, logger *log.Logger) *staticHandler {
 	info, err := os.Stat(staticPath)
 	if err != nil || !info.IsDir() {
-		logger.Printf("static path %q is not available, serving API only", staticPath)
+		abs, _ := filepath.Abs(staticPath)
+		logger.Printf("static path %q (%s) is not available, serving API only", staticPath, abs)
 		return &staticHandler{logger: logger}
 	}
 	return &staticHandler{fsys: os.DirFS(staticPath), logger: logger}

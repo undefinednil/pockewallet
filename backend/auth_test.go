@@ -410,6 +410,46 @@ func TestCORS(t *testing.T) {
 			t.Fatalf("allow-credentials = %q", got)
 		}
 	})
+
+	t.Run("same-origin request is allowed without listing", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodPost, app.server.URL+"/api/authorize", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", app.server.URL)
+		resp, err := app.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusForbidden {
+			t.Fatal("same-origin POST must not be rejected")
+		}
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != app.server.URL {
+			t.Fatalf("allow-origin = %q, want %q", got, app.server.URL)
+		}
+	})
+
+	t.Run("same-origin behind reverse proxy", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodGet, app.server.URL+"/health", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "wallet.example.com"
+		req.Header.Set("Origin", "https://wallet.example.com")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		resp, err := app.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", resp.StatusCode)
+		}
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "https://wallet.example.com" {
+			t.Fatalf("allow-origin = %q", got)
+		}
+	})
 }
 
 func TestIDTokenName(t *testing.T) {
