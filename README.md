@@ -117,7 +117,7 @@ nginx is now a **pure reverse proxy** to `127.0.0.1:8080` — it no longer serve
 ## Troubleshooting
 
 - **"OAuth is not configured in this build" on login** — the image was built without `VITE_OAUTH_ISSUER` / `VITE_CLIENT_ID`. Set them in `backend/.env` and rebuild the image (`up -d --build`); changing them requires a rebuild because they are inlined into the bundle.
-- **Login fails with a network/CORS error** — the browser fetches OIDC discovery cross-origin, so the app origin must be listed in `MYOAUTH_ALLOWED_ORIGINS` on the myoauth server. Check the browser console/network tab for the failing request.
+- **Login says it could not reach the OAuth server** — the browser fetches OIDC discovery cross-origin, so the app origin must be listed in `MYOAUTH_ALLOWED_ORIGINS` on the myoauth server, and the container restarted after changing it. Verify by opening `https://<issuer>/.well-known/openid-configuration` in a browser tab — if that works but login does not, it is the allowed-origins list.
 - **"Login requires HTTPS"** — cookies, WebCrypto, and the service worker need a secure context; serve the app over HTTPS (localhost is exempt).
 - **Old build keeps loading on a device** — the service worker self-updates: fully close and reopen the app (if it was installed before the auto-update fix, it may take two launches). New deploys activate automatically once a device has picked up this release.
 - **Every page returns a JSON `not found`** — the backend could not find `STATIC_PATH`; the startup log prints the resolved path.

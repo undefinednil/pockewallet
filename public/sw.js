@@ -47,6 +47,9 @@ function isNavigation(request) {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // Let the browser handle cross-origin requests (OAuth discovery, fonts):
+  // re-fetching them here can fail and break the page.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   if (event.request.url.includes("/api/")) return;
 
   if (isHashedAsset(event.request.url)) {
@@ -76,11 +79,12 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() =>
-          caches
-            .match(event.request)
-            .then((cached) => cached || caches.match("/index.html")),
-        ),
+        .catch(async () => {
+          const cached =
+            (await caches.match(event.request)) ||
+            (await caches.match("/index.html"));
+          return cached || Response.error();
+        }),
     );
     return;
   }
@@ -89,13 +93,13 @@ self.addEventListener("fetch", (event) => {
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
         .then((response) => {
-          if (response.ok || response.type === "opaque") {
+          if (response.ok) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
           }
           return response;
         })
-        .catch(() => cached);
+        .catch((error) => cached || Promise.reject(error));
       return cached || fetchPromise;
     }),
   );

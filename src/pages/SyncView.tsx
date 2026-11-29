@@ -351,7 +351,10 @@ export function SyncView() {
       });
     } catch (err) {
       setMessage({
-        text: `Failed to start login: ${(err as Error).message || err}`,
+        text:
+          err instanceof TypeError
+            ? `Could not reach the OAuth server at ${issuer}. Check that it is reachable from this browser and that MYOAUTH_ALLOWED_ORIGINS on it includes ${window.location.origin}.`
+            : `Failed to start login: ${(err as Error).message || err}`,
         ok: false,
       });
     } finally {
