@@ -1,0 +1,2 @@
+# Keep the container entrypoint LF-only regardless of core.autocrlf on the host.
+docker-entrypoint.sh text eol=lf

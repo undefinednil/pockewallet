@@ -1,0 +1,9 @@
+.git
+.env
+.env.dev
+node_modules
+dist
+bench
+demo
+backend/data
+backend/.env

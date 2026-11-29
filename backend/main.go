@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -174,7 +175,7 @@ func run() error {
 
 	store, err := OpenStore(cfg.SQLitePath)
 	if err != nil {
-		return err
+		return fmt.Errorf("open database %s: %w (is its directory writable by the server user?)", cfg.SQLitePath, err)
 	}
 	defer store.Close()
 

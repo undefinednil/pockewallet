@@ -107,7 +107,8 @@ cp backend/.env.example backend/.env   # edit OAUTH_ISSUER, OAUTH_CLIENT_ID, OAU
 docker compose -f backend/docker-compose.yml up --build
 ```
 
-- Compose reads `backend/.env` (`env_file` is relative to the compose file) and maps `backend/data` to `/data` inside the container for SQLite persistence.
+- Compose reads `backend/.env` (`env_file` is relative to the compose file) and maps `backend/data` to `/data` inside the container for SQLite persistence. The container entrypoint repairs ownership of the bind-mounted directory automatically (Docker creates it as root).
+- The PWA is compiled inside the image: put `VITE_OAUTH_ISSUER` and `VITE_CLIENT_ID` (plus optional `VITE_REDIRECT`) in `backend/.env` before building — they are passed as build args. `VITE_CLIENT_ID` must equal `OAUTH_CLIENT_ID`. Rebuild the image after changing them.
 - The container binds `127.0.0.1:8080`; put nginx in front for TLS.
 - Alternatively: `docker build -f backend/Dockerfile -t pockewallet .`
 

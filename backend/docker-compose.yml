@@ -3,9 +3,15 @@ services:
     build:
       context: ..
       dockerfile: backend/Dockerfile
+      # PWA build-time configuration, interpolated from backend/.env.
+      args:
+        VITE_OAUTH_ISSUER: ${VITE_OAUTH_ISSUER:-}
+        VITE_CLIENT_ID: ${VITE_CLIENT_ID:-}
+        VITE_REDIRECT: ${VITE_REDIRECT:-}
     ports:
       - "127.0.0.1:8080:8080"
     env_file: .env
     volumes:
+      # The container entrypoint repairs ownership if Docker created ./data as root.
       - ./data:/data
     restart: unless-stopped

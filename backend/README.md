@@ -100,13 +100,16 @@ When `STATIC_PATH` exists, the server serves it at `/`:
 
 ## Docker
 
-The Dockerfile builds the PWA (Node), the Go binary (static, `CGO_ENABLED=0`), and a small Alpine runtime that runs as a non-root user with `/data` as a volume. Build context is the repository root:
+The Dockerfile builds the PWA (Node), the Go binary (static, `CGO_ENABLED=0`), and a small Alpine runtime that runs the server as a non-root user (`uid 10001`) with `/data` as a volume. Build context is the repository root:
 
 ```bash
 # from the repository root
 cp backend/.env.example backend/.env   # edit
 
-docker build -f backend/Dockerfile -t pockewallet .
+docker build -f backend/Dockerfile \
+  --build-arg VITE_OAUTH_ISSUER=https://auth.example.com \
+  --build-arg VITE_CLIENT_ID=pockewallet \
+  -t pockewallet .
 docker run --env-file backend/.env -p 8080:8080 -v pockewallet-data:/data pockewallet
 
 # or via compose (binds 127.0.0.1:8080, maps backend/data to /data)
@@ -114,6 +117,10 @@ docker compose -f backend/docker-compose.yml up --build
 ```
 
 The image sets `HTTP_ADDRESS=:8080`, `STATIC_PATH=/app/dist`, and `SQLITE_PATH=/data/pockewallet.db`, and has a healthcheck against `/health`.
+
+The container entrypoint starts as root only to repair ownership of `/data` — Docker creates a missing bind-mount directory as root — and then drops privileges to the `app` user via `su-exec`, so a `./data:/data` bind mount works without a manual `chown`. If the database still fails to open with a permission error, make the host directory writable by uid 10001: `sudo chown -R 10001:10001 backend/data`.
+
+The PWA is compiled inside the image, so `VITE_OAUTH_ISSUER`, `VITE_CLIENT_ID`, and `VITE_REDIRECT` are read as build args (compose interpolates them from `backend/.env`; with plain `docker build` pass `--build-arg`). `VITE_CLIENT_ID` must match `OAUTH_CLIENT_ID` — the authorization code is exchanged by that client — and `VITE_OAUTH_ISSUER` must be reachable from the browser. Changing them requires rebuilding the image.
 
 ## nginx reverse proxy
 
