@@ -26,8 +26,53 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ("serviceWorker" in navigator) {
+        const hadController = !!navigator.serviceWorker.controller;
+        let refreshing = false;
+        let lastUpdateCheck = 0;
+
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          // A new worker took over; reload once so the page runs the new build.
+          if (!hadController || refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+
         window.addEventListener("load", () => {
-          navigator.serviceWorker.register("/sw.js");
+          navigator.serviceWorker
+            .register("/sw.js", { updateViaCache: "none" })
+            .then((registration) => {
+              lastUpdateCheck = Date.now();
+              registration.update();
+              syncWaitingWorker(registration);
+              registration.addEventListener("updatefound", () =>
+                syncWaitingWorker(registration),
+              );
+              document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState !== "visible") return;
+                if (Date.now() - lastUpdateCheck < 60 * 60 * 1000) return;
+                lastUpdateCheck = Date.now();
+                registration.update();
+              });
+            })
+            .catch(() => {});
+        });
+      }
+
+      function syncWaitingWorker(registration) {
+        // Activate an updated worker immediately, even while old clients are open.
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          return;
+        }
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener("statechange", () => {
+          if (
+            worker.state === "installed" &&
+            navigator.serviceWorker.controller
+          ) {
+            worker.postMessage({ type: "SKIP_WAITING" });
+          }
         });
       }
     </script>

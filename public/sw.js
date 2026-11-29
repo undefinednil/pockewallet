@@ -30,8 +30,19 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// The page asks the waiting worker to activate immediately (see index.html).
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 function isHashedAsset(url) {
   return /\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(url);
+}
+
+function isNavigation(request) {
+  return request.mode === "navigate" || request.destination === "document";
 }
 
 self.addEventListener("fetch", (event) => {
@@ -39,6 +50,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.url.includes("/api/")) return;
 
   if (isHashedAsset(event.request.url)) {
+    // Content-hashed bundles never change, so serve them from the cache.
     event.respondWith(
       caches.match(event.request).then(
         (cached) =>
@@ -49,6 +61,26 @@ self.addEventListener("fetch", (event) => {
             return response;
           }),
       ),
+    );
+    return;
+  }
+
+  if (isNavigation(event.request)) {
+    // Network-first so a new deploy is picked up on the first load.
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok && !event.request.url.includes("?")) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches
+            .match(event.request)
+            .then((cached) => cached || caches.match("/index.html")),
+        ),
     );
     return;
   }

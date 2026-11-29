@@ -16,16 +16,16 @@ Go server for Pockewallet. It replaces the wallet-sync portion of the old Node "
 
 All configuration is via environment variables. `OAUTH_ISSUER`, `OAUTH_CLIENT_ID`, and `OAUTH_CLIENT_SECRET` are required; the server refuses to start without them.
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `HTTP_ADDRESS` | no | `:8080` | Listen address for the HTTP server. |
-| `SQLITE_PATH` | no | `./data/pockewallet.db` | SQLite database file. Parent directories are created automatically. |
-| `STATIC_PATH` | no | `./dist` | Directory containing the built PWA. If missing, the server logs a warning and serves the API only. |
-| `OAUTH_ISSUER` | yes | — | Public OAuth issuer URL. Access tokens must carry this `iss` claim. |
-| `OAUTH_BASE_URL` | no | = `OAUTH_ISSUER` | Optional internal base URL used for discovery / JWKS / token calls when the network path differs from the public issuer (e.g. `http://localhost:20476` inside Docker). |
-| `OAUTH_CLIENT_ID` | yes | — | OAuth client id. Also the expected access-token audience. |
-| `OAUTH_CLIENT_SECRET` | yes | — | OAuth client secret (used as HTTP Basic auth at the token endpoint). |
-| `CORS_ORIGINS` | no | empty | Extra exact allowed origins for cross-origin dev setups. Same-origin requests (matched against the request `Host` and `X-Forwarded-Proto`) are always allowed, and requests without an `Origin` header are always allowed. |
+| Variable              | Required | Default                 | Description                                                                                                                                                                                                                |
+| --------------------- | -------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTP_ADDRESS`        | no       | `:8080`                 | Listen address for the HTTP server.                                                                                                                                                                                        |
+| `SQLITE_PATH`         | no       | `./data/pockewallet.db` | SQLite database file. Parent directories are created automatically.                                                                                                                                                        |
+| `STATIC_PATH`         | no       | `./dist`                | Directory containing the built PWA. If missing, the server logs a warning and serves the API only.                                                                                                                         |
+| `OAUTH_ISSUER`        | yes      | —                       | Public OAuth issuer URL. Access tokens must carry this `iss` claim.                                                                                                                                                        |
+| `OAUTH_BASE_URL`      | no       | = `OAUTH_ISSUER`        | Optional internal base URL used for discovery / JWKS / token calls when the network path differs from the public issuer (e.g. `http://localhost:20476` inside Docker).                                                     |
+| `OAUTH_CLIENT_ID`     | yes      | —                       | OAuth client id. Also the expected access-token audience.                                                                                                                                                                  |
+| `OAUTH_CLIENT_SECRET` | yes      | —                       | OAuth client secret (used as HTTP Basic auth at the token endpoint).                                                                                                                                                       |
+| `CORS_ORIGINS`        | no       | empty                   | Extra exact allowed origins for cross-origin dev setups. Same-origin requests (matched against the request `Host` and `X-Forwarded-Proto`) are always allowed, and requests without an `Origin` header are always allowed. |
 
 ## Running locally
 
@@ -51,21 +51,21 @@ go vet ./...
 
 Every route below is registered under both `/api/...` and bare `/...` (e.g. `POST /api/authorize` and `POST /authorize`). `GET /health` exists only at the root. Unknown paths under `/api` and `/wallet` return a JSON 404; all other unknown paths fall back to the SPA `index.html`.
 
-| Method | Path | Auth | Request / response |
-| --- | --- | --- | --- |
-| POST | `/authorize` | no | `{code, codeVerifier, redirectUri, state}` → sets cookies, `{ok:true}` |
-| POST | `/refresh` | refresh cookie | uses the `refreshToken` cookie → sets cookies, `{ok:true}` |
-| GET | `/check` | yes | `{ok:true, msg:"ok"}` |
-| GET | `/me` | yes | `{sub, username}` |
-| GET | `/logout` | no | clears cookies, `{ok:true}` |
-| GET | `/health` | no | `{ok:true}` |
-| GET | `/wallet/info?tz=` | yes | per-year live/backup counts and latest timestamps; other-data presence |
-| GET | `/wallet/expenses/pull?year=&tz=` | yes | `{expenses:[...]}` |
-| POST | `/wallet/expenses/push` | yes | `{year, tz, expenses:[...]}` → replaces the local year's live expenses |
-| POST | `/wallet/expenses/backup` | yes | `{year, tz}` → copies the live year to backup |
-| GET | `/wallet/other/pull` | yes | JSON payload of categories/wallets/etc. |
-| POST | `/wallet/other/push` | yes | other-data fields plus `timestamp` (number) and `settings` (JSON string) |
-| POST | `/wallet/other/backup` | yes | copies live other data to backup |
+| Method | Path                              | Auth           | Request / response                                                       |
+| ------ | --------------------------------- | -------------- | ------------------------------------------------------------------------ |
+| POST   | `/authorize`                      | no             | `{code, codeVerifier, redirectUri, state}` → sets cookies, `{ok:true}`   |
+| POST   | `/refresh`                        | refresh cookie | uses the `refreshToken` cookie → sets cookies, `{ok:true}`               |
+| GET    | `/check`                          | yes            | `{ok:true, msg:"ok"}`                                                    |
+| GET    | `/me`                             | yes            | `{sub, username}`                                                        |
+| GET    | `/logout`                         | no             | clears cookies, `{ok:true}`                                              |
+| GET    | `/health`                         | no             | `{ok:true}`                                                              |
+| GET    | `/wallet/info?tz=`                | yes            | per-year live/backup counts and latest timestamps; other-data presence   |
+| GET    | `/wallet/expenses/pull?year=&tz=` | yes            | `{expenses:[...]}`                                                       |
+| POST   | `/wallet/expenses/push`           | yes            | `{year, tz, expenses:[...]}` → replaces the local year's live expenses   |
+| POST   | `/wallet/expenses/backup`         | yes            | `{year, tz}` → copies the live year to backup                            |
+| GET    | `/wallet/other/pull`              | yes            | JSON payload of categories/wallets/etc.                                  |
+| POST   | `/wallet/other/push`              | yes            | other-data fields plus `timestamp` (number) and `settings` (JSON string) |
+| POST   | `/wallet/other/backup`            | yes            | copies live other data to backup                                         |
 
 Auth errors: `401` when the session is missing/invalid (access + username cookies are cleared), `503 "server is starting up"` while OAuth discovery/JWKS have not loaded yet. Request bodies are limited to 10 MB.
 

@@ -16,6 +16,7 @@ import { Wallets } from "../localStorage/wallets";
 import { fetchJson, postJson } from "../utils/api";
 import {
   STORE_DESCRIPTIONS,
+  STORE_OAUTH_ERROR,
   STORE_OAUTH_STATE,
   STORE_VERIFIER,
 } from "../utils/consts";
@@ -91,6 +92,7 @@ export function SyncView() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<Message>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
 
   const [serverInfo, setServerInfo] = useState<SyncInfo | null>(null);
   const [localYears, setLocalYears] = useState<number[]>([]);
@@ -110,6 +112,14 @@ export function SyncView() {
     openDb();
     refreshLocalYears();
   }, [refreshLocalYears]);
+
+  useEffect(() => {
+    const error = sessionStorage.getItem(STORE_OAUTH_ERROR);
+    if (error) {
+      sessionStorage.removeItem(STORE_OAUTH_ERROR);
+      setMessage({ text: error, ok: false });
+    }
+  }, []);
 
   useEffect(() => {
     async function loadAuth() {
@@ -308,6 +318,21 @@ export function SyncView() {
   // ── Auth ──
 
   async function goToLogin() {
+    const issuer = import.meta.env.VITE_OAUTH_ISSUER as string | undefined;
+    const clientId = import.meta.env.VITE_CLIENT_ID as string | undefined;
+    if (!issuer || !clientId) {
+      setMessage({
+        text: "OAuth is not configured in this build (VITE_OAUTH_ISSUER / VITE_CLIENT_ID).",
+        ok: false,
+      });
+      return;
+    }
+    if (!window.isSecureContext || !crypto.subtle) {
+      setMessage({ text: "Login requires HTTPS.", ok: false });
+      return;
+    }
+    setLoginBusy(true);
+    setMessage(null);
     try {
       const cv = await oAuthSdk.genChallengeVerifier(64);
       const state = crypto.randomUUID();
@@ -317,15 +342,20 @@ export function SyncView() {
       localStorage.setItem(STORE_VERIFIER, cv.codeVerifier);
       localStorage.setItem(STORE_OAUTH_STATE, state);
       await oAuthSdk.redirectLogin({
-        clientId: import.meta.env.VITE_CLIENT_ID as string,
+        clientId: clientId,
         redirectUri: redirectUri,
         codeChallenge: cv.codeChallenge,
         state: state,
         nonce: nonce,
         scope: "openid profile",
       });
-    } catch {
-      setMessage({ text: "Failed to initialize OAuth login", ok: false });
+    } catch (err) {
+      setMessage({
+        text: `Failed to start login: ${(err as Error).message || err}`,
+        ok: false,
+      });
+    } finally {
+      setLoginBusy(false);
     }
   }
 
@@ -406,6 +436,21 @@ export function SyncView() {
           </div>
         )}
 
+        {message && (
+          <div
+            style={{
+              padding: "0.75rem 1rem",
+              borderRadius: "0.375rem",
+              background: message.ok ? "#c6f6d5" : "#fed7d7",
+              color: message.ok ? "#22543d" : "#822727",
+              fontWeight: 500,
+              marginBottom: "1rem",
+            }}
+          >
+            {message.text}
+          </div>
+        )}
+
         {loginChecked && !login && (
           <div
             style={{
@@ -419,7 +464,12 @@ export function SyncView() {
             <span style={{ color: "#718096" }}>
               Sign in to sync your data across devices.
             </span>
-            <button type="button" className="btn btn-blue" onClick={goToLogin}>
+            <button
+              type="button"
+              className="btn btn-blue"
+              onClick={goToLogin}
+              disabled={loginBusy}
+            >
               Login
             </button>
           </div>
@@ -441,20 +491,6 @@ export function SyncView() {
                 Logout
               </button>
             </div>
-
-            {message && (
-              <div
-                style={{
-                  padding: "0.75rem 1rem",
-                  borderRadius: "0.375rem",
-                  background: message.ok ? "#c6f6d5" : "#fed7d7",
-                  color: message.ok ? "#22543d" : "#822727",
-                  fontWeight: 500,
-                }}
-              >
-                {message.text}
-              </div>
-            )}
 
             {syncing && (
               <div

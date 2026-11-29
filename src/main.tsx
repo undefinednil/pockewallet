@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider, createBrowserRouter } from "react-router-dom";
 import "./global.css";
 import { ExpensesView } from "./pages/ExpensesView";
-import { STORE_OAUTH_STATE, STORE_VERIFIER } from "./utils/consts";
+import { STORE_OAUTH_ERROR, STORE_OAUTH_STATE, STORE_VERIFIER } from "./utils/consts";
 performance.mark("entry-modules-loaded");
 
 const CategoriesView = lazy(() =>
@@ -127,6 +127,15 @@ function renderApp() {
 
 const urlParams = new URLSearchParams(window.location.search);
 const callbackCode = urlParams.get("code");
+
+function failCallback(message: string) {
+  localStorage.removeItem(STORE_VERIFIER);
+  localStorage.removeItem(STORE_OAUTH_STATE);
+  sessionStorage.setItem(STORE_OAUTH_ERROR, message);
+  window.history.replaceState({}, "", "/");
+  renderApp();
+}
+
 if (callbackCode) {
   const verifier = localStorage.getItem(STORE_VERIFIER) ?? "";
   const expectedState = localStorage.getItem(STORE_OAUTH_STATE) ?? "";
@@ -134,10 +143,7 @@ if (callbackCode) {
   const redirectUri = (import.meta.env.VITE_REDIRECT as string) || window.location.origin;
 
   if (!verifier || !state || state !== expectedState) {
-    localStorage.removeItem(STORE_VERIFIER);
-    localStorage.removeItem(STORE_OAUTH_STATE);
-    window.history.replaceState({}, "", "/");
-    renderApp();
+    failCallback("Login session expired or the state did not match. Please try again.");
   } else {
     import("./endpoints/oauth")
       .then(({ oAuthSdk }) =>
@@ -151,13 +157,11 @@ if (callbackCode) {
       .then(() => {
         localStorage.removeItem(STORE_VERIFIER);
         localStorage.removeItem(STORE_OAUTH_STATE);
+        sessionStorage.removeItem(STORE_OAUTH_ERROR);
         window.location.replace("/");
       })
-      .catch(() => {
-        localStorage.removeItem(STORE_VERIFIER);
-        localStorage.removeItem(STORE_OAUTH_STATE);
-        window.history.replaceState({}, "", "/");
-        renderApp();
+      .catch((err) => {
+        failCallback(`Login failed: ${(err as Error).message || "unknown error"}`);
       });
   }
 } else {

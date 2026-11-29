@@ -6,6 +6,7 @@ export const STORE_CATEGORIES = "Categories";
 export const STORE_WALLETS = "Wallets";
 export const STORE_VERIFIER = "Verifier";
 export const STORE_OAUTH_STATE = "OAuthState";
+export const STORE_OAUTH_ERROR = "OAuthError";
 
 export const STORE_SETTINGS = "Settings";
 export const STORE_RECURRENCES = "Recurrences";

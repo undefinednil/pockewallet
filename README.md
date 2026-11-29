@@ -46,11 +46,11 @@ npm install
 
 Copy `.env.dev` to `.env` and fill in the values (`.env` is git-ignored):
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `VITE_OAUTH_ISSUER` | for sync | Public issuer URL of the myoauth server, e.g. `https://auth.example.com`. The browser fetches `/.well-known/openid-configuration` from this origin. |
-| `VITE_CLIENT_ID` | for sync | OAuth client id registered in the myoauth admin console. |
-| `VITE_REDIRECT` | no | Redirect URI for the OAuth flow. Defaults to `window.location.origin` when empty. Must be registered on the OAuth client. |
+| Variable                | Required | Description                                                                                                                                           |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_OAUTH_ISSUER`     | for sync | Public issuer URL of the myoauth server, e.g. `https://auth.example.com`. The browser fetches `/.well-known/openid-configuration` from this origin.   |
+| `VITE_CLIENT_ID`        | for sync | OAuth client id registered in the myoauth admin console.                                                                                              |
+| `VITE_REDIRECT`         | no       | Redirect URI for the OAuth flow. Defaults to `window.location.origin` when empty. Must be registered on the OAuth client.                             |
 | `VITE_BACKEND_ENDPOINT` | dev only | Target of the Vite dev proxy for `/api/*`, e.g. `http://localhost:8080`. Production builds call same-origin relative `/api/...` and do not need this. |
 
 ### Dev server
@@ -114,31 +114,40 @@ docker compose -f backend/docker-compose.yml up --build
 
 nginx is now a **pure reverse proxy** to `127.0.0.1:8080` — it no longer serves static files, because the Go server serves both the SPA and the API. `client_max_body_size` must match the backend's 10 MB body limit. See [`backend/deploy/nginx.conf.example`](./backend/deploy/nginx.conf.example).
 
+## Troubleshooting
+
+- **"OAuth is not configured in this build" on login** — the image was built without `VITE_OAUTH_ISSUER` / `VITE_CLIENT_ID`. Set them in `backend/.env` and rebuild the image (`up -d --build`); changing them requires a rebuild because they are inlined into the bundle.
+- **Login fails with a network/CORS error** — the browser fetches OIDC discovery cross-origin, so the app origin must be listed in `MYOAUTH_ALLOWED_ORIGINS` on the myoauth server. Check the browser console/network tab for the failing request.
+- **"Login requires HTTPS"** — cookies, WebCrypto, and the service worker need a secure context; serve the app over HTTPS (localhost is exempt).
+- **Old build keeps loading on a device** — the service worker self-updates: fully close and reopen the app (if it was installed before the auto-update fix, it may take two launches). New deploys activate automatically once a device has picked up this release.
+- **Every page returns a JSON `not found`** — the backend could not find `STATIC_PATH`; the startup log prints the resolved path.
+
 ## API reference
 
 All wallet/auth routes exist under both `/api/...` and bare `/...` paths. Auth is a cookie session (`accessToken`/`refreshToken` cookies, HttpOnly) verified server-side against myoauth.
 
-| Method | Path | Auth | Description |
-| --- | --- | --- | --- |
-| POST | `/authorize` | no | Exchange an OAuth code. Body: `{code, codeVerifier, redirectUri, state}`. Sets session cookies. |
-| POST | `/refresh` | refresh cookie | Refresh the access token via the refresh_token grant; rotates the stored refresh token when the provider returns a new one. |
-| GET | `/check` | yes | `{ok:true}` if the session is valid. |
-| GET | `/me` | yes | `{sub, username}`. |
-| GET | `/logout` | no | Clears session cookies. |
-| GET | `/health` | no | `{ok:true}` health probe (not prefixed). |
-| GET | `/wallet/info?tz=` | yes | Per-year live/backup counts and latest timestamps, plus other-data presence. |
-| GET | `/wallet/expenses/pull?year=&tz=` | yes | `{expenses:[...]}` live expenses for the local year. |
-| POST | `/wallet/expenses/push` | yes | Body: `{year, tz, expenses:[...]}`. Replaces the year's live expenses. |
-| POST | `/wallet/expenses/backup` | yes | Body: `{year, tz}`. Snapshots the live year into backup. |
-| GET | `/wallet/other/pull` | yes | Categories/wallets/etc. JSON payload. |
-| POST | `/wallet/other/push` | yes | Body: other-data fields plus `timestamp` (number) and `settings` (JSON string). |
-| POST | `/wallet/other/backup` | yes | Snapshots live other data into backup. |
+| Method | Path                              | Auth           | Description                                                                                                                 |
+| ------ | --------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/authorize`                      | no             | Exchange an OAuth code. Body: `{code, codeVerifier, redirectUri, state}`. Sets session cookies.                             |
+| POST   | `/refresh`                        | refresh cookie | Refresh the access token via the refresh_token grant; rotates the stored refresh token when the provider returns a new one. |
+| GET    | `/check`                          | yes            | `{ok:true}` if the session is valid.                                                                                        |
+| GET    | `/me`                             | yes            | `{sub, username}`.                                                                                                          |
+| GET    | `/logout`                         | no             | Clears session cookies.                                                                                                     |
+| GET    | `/health`                         | no             | `{ok:true}` health probe (not prefixed).                                                                                    |
+| GET    | `/wallet/info?tz=`                | yes            | Per-year live/backup counts and latest timestamps, plus other-data presence.                                                |
+| GET    | `/wallet/expenses/pull?year=&tz=` | yes            | `{expenses:[...]}` live expenses for the local year.                                                                        |
+| POST   | `/wallet/expenses/push`           | yes            | Body: `{year, tz, expenses:[...]}`. Replaces the year's live expenses.                                                      |
+| POST   | `/wallet/expenses/backup`         | yes            | Body: `{year, tz}`. Snapshots the live year into backup.                                                                    |
+| GET    | `/wallet/other/pull`              | yes            | Categories/wallets/etc. JSON payload.                                                                                       |
+| POST   | `/wallet/other/push`              | yes            | Body: other-data fields plus `timestamp` (number) and `settings` (JSON string).                                             |
+| POST   | `/wallet/other/backup`            | yes            | Snapshots live other data into backup.                                                                                      |
 
 ## PWA
 
 - `public/manifest.json` — web app manifest (name, icons, display mode).
 - `public/sw.js` — service worker **template**. The `swPrecache` Vite plugin ([`vite.config.ts`](./vite.config.ts)) rewrites `CACHE_NAME` (to a hash of the precache list) and fills `PRECACHE_URLS` with the built asset URLs at build time. Do not edit the cache version by hand.
-- Caching strategy: hashed `/assets/*` JS/CSS bundles are cache-first; all other GET requests use stale-while-revalidate; `/api/` requests bypass the service worker entirely.
+- Caching strategy: navigations are network-first (falling back to the cache when offline), hashed `/assets/*` JS/CSS bundles are cache-first, and other GET requests use stale-while-revalidate; `/api/` requests bypass the service worker entirely.
+- The registration script in `index.html` checks for updates on load and hourly while visible, activates a waiting worker immediately (message handshake, so installed PWAs do not stay stuck on an old build), and reloads the page once when a new worker takes control. Deploys roll out automatically without unregistering the service worker.
 - `index.html` registers the service worker and links the manifest.
 
 ## Lint / Format

@@ -82,7 +82,13 @@ export class MyOAuthOidc {
     this.discoveryPromise ??= getJson<OidcDiscovery>(
       `${issuer}/.well-known/openid-configuration`,
     );
-    const discovery = await this.discoveryPromise;
+    let discovery: OidcDiscovery;
+    try {
+      discovery = await this.discoveryPromise;
+    } catch (err) {
+      this.discoveryPromise = null;
+      throw err;
+    }
     const params = new URLSearchParams({
       response_type: "code",
       client_id: req.clientId,
