@@ -365,6 +365,45 @@ func TestCORS(t *testing.T) {
 		}
 	})
 
+	t.Run("origin mismatch is tolerated with same-origin fetch metadata", func(t *testing.T) {
+		// Simulates a reverse proxy that does not forward Host: r.Host is the
+		// loopback test host while the browser says the app origin. Module
+		// script and API fetches send Sec-Fetch-Site, so they must not 403.
+		req, err := http.NewRequest(http.MethodGet, app.server.URL+"/health", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "https://wallet.example.com")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		resp, err := app.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", resp.StatusCode)
+		}
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("allow-origin = %q, want none", got)
+		}
+	})
+
+	t.Run("origin mismatch without fetch metadata is still rejected", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodGet, app.server.URL+"/health", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "https://wallet.example.com")
+		resp, err := app.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403", resp.StatusCode)
+		}
+	})
+
 	t.Run("plain options is not answered as preflight", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodOptions, app.server.URL+"/sync", nil)
 		if err != nil {

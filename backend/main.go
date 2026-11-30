@@ -155,8 +155,15 @@ func corsMiddleware(next http.Handler, origins []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		// Same-origin requests are not CORS requests; adding CORS headers (and
-		// Vary: Origin) to them only pollutes shared caches.
-		if origin != "" && origin != requestOrigin(r) {
+		// Vary: Origin) to them only pollutes shared caches. Comparing Origin
+		// to r.Host is only a fallback: when a reverse proxy does not forward
+		// the original Host header, the browser's Sec-Fetch-Site signal is the
+		// reliable way to recognize the app's own module and API requests
+		// (browsers control that header, page scripts cannot forge it).
+		crossOrigin := origin != "" &&
+			!sameSiteRequest(r) &&
+			origin != requestOrigin(r)
+		if crossOrigin {
 			if !allowed[origin] {
 				writeError(w, http.StatusForbidden, "origin not allowed")
 				return
@@ -168,7 +175,7 @@ func corsMiddleware(next http.Handler, origins []string) http.Handler {
 		if r.Method == http.MethodOptions {
 			// Only real CORS preflights are answered here; any other OPTIONS
 			// request belongs to the mux, which reports 405/404.
-			if origin == "" || r.Header.Get("Access-Control-Request-Method") == "" {
+			if !crossOrigin || r.Header.Get("Access-Control-Request-Method") == "" {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -182,6 +189,19 @@ func corsMiddleware(next http.Handler, origins []string) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sameSiteRequest reports whether the browser marks the request as coming
+// from this same origin ("none" is a user-initiated navigation, where no
+// Origin header is sent anyway). Only browsers set Sec-Fetch-Site, and page
+// scripts cannot forge it, so it may be trusted for same-origin detection.
+func sameSiteRequest(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return true
+	default:
+		return false
+	}
 }
 
 // requestOrigin returns the origin the request was addressed to, honoring the
