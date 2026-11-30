@@ -1,5 +1,5 @@
 import { STORE_CATEGORIES } from "../utils/consts";
-import { getUuid } from "../utils/utils";
+import { getUuid, parseStored } from "../utils/utils";
 
 export namespace Categories {
   export type Category = {
@@ -35,11 +35,7 @@ export namespace Categories {
   }
 
   export function readAll() {
-    const storage = localStorage.getItem(STORE_CATEGORIES);
-    if (!storage) {
-      return [];
-    }
-    return JSON.parse(storage) as Category[];
+    return parseStored<Category[]>(localStorage.getItem(STORE_CATEGORIES), []);
   }
 
   export function readById(id: string) {

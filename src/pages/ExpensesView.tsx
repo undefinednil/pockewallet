@@ -18,8 +18,15 @@ import { Wallets } from "../localStorage/wallets";
 import { ViewMode } from "../utils/consts";
 import { genLocalTime, getDate, unixToLocalTime } from "../utils/time";
 
+// Bench instrumentation: one mark per document (unbounded marks would grow
+// the performance timeline on every render).
+let expensesRenderMarked = false;
+
 export function ExpensesView() {
-  performance.mark("expenses-render");
+  if (!expensesRenderMarked) {
+    expensesRenderMarked = true;
+    performance.mark("expenses-render");
+  }
   const vm = useViewMode();
   const [wallet, setWallet] = useState<Wallets.Wallet | null>(null);
   const [wallets, setWallets] = useState<Wallets.Wallet[]>([]);

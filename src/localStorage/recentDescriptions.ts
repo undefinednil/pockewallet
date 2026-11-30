@@ -8,7 +8,7 @@ export namespace RecentDescriptions {
     categoryId: string;
   };
 
-  type Store = Record<string, Entry[]>;
+  export type Store = Record<string, Entry[]>;
 
   function readStore(): Store {
     const data = localStorage.getItem(STORE_DESCRIPTIONS);

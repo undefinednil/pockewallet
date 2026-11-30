@@ -1,5 +1,5 @@
 import { STORE_WALLETS } from "../utils/consts";
-import { getUuid } from "../utils/utils";
+import { getUuid, parseStored } from "../utils/utils";
 
 export namespace Wallets {
   export type Wallet = {
@@ -37,11 +37,7 @@ export namespace Wallets {
   }
 
   export function readAll() {
-    const storage = localStorage.getItem(STORE_WALLETS);
-    if (!storage) {
-      return [];
-    }
-    return JSON.parse(storage) as Wallet[];
+    return parseStored<Wallet[]>(localStorage.getItem(STORE_WALLETS), []);
   }
 
   export function readById(id: string) {

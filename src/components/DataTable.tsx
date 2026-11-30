@@ -1,10 +1,4 @@
-import {
-  type Dispatch,
-  type SetStateAction,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
 import { BiChevronDown, BiChevronUp, BiMenu } from "react-icons/bi";
 import { Link } from "react-router-dom";
 import { useDisclosure } from "../hooks/useDisclosure";
@@ -42,7 +36,6 @@ export function DataTable({
   setExpenses: Dispatch<SetStateAction<Expenses.Expense[]>>;
   viewMode: ViewMode;
 }) {
-  const [data, setData] = useState<DisplayData[]>([]);
   const [settings] = useState<Settings.Settings>(Settings.read());
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [currentExpenseId, setCurrentExpenseId] = useState<string>(
@@ -56,7 +49,9 @@ export function DataTable({
     if (!expense) return null;
     return wallets.find((w) => w.id === expense.walletId) ?? null;
   }, [wallet, currentExpenseId, expenses, wallets]);
-  const dateSet = new Set();
+  // Render-local set: in a date-sorted list, rows sharing a date show the
+  // date only on the first row.
+  const shownDates = new Set<string>();
 
   const transformed = useMemo(() => {
     function transformData(expenses: Expenses.Expense[]): DisplayData[] {
@@ -80,45 +75,37 @@ export function DataTable({
       });
     }
 
-    expenses.sort((a, b) =>
-      Number(a.timestamp) > Number(b.timestamp) ? -1 : 1,
-    );
-    const dateDesc = transformData(expenses);
-    expenses.sort((a, b) =>
-      Number(a.timestamp) < Number(b.timestamp) ? -1 : 1,
-    );
-    const dateAsc = transformData(expenses);
-    expenses.sort((a, b) => (Number(a.amount) > Number(b.amount) ? -1 : 1));
-    const amountDesc = transformData(expenses);
-    expenses.sort((a, b) => (Number(a.amount) < Number(b.amount) ? -1 : 1));
-    const amountAsc = transformData(expenses);
+    // Work on copies: sorting must never mutate the displayData prop.
     return {
-      dateDesc,
-      dateAsc,
-      amountDesc,
-      amountAsc,
+      dateDesc: transformData(
+        [...expenses].sort((a, b) => b.timestamp - a.timestamp),
+      ),
+      dateAsc: transformData(
+        [...expenses].sort((a, b) => a.timestamp - b.timestamp),
+      ),
+      amountDesc: transformData(
+        [...expenses].sort((a, b) => b.amount - a.amount),
+      ),
+      amountAsc: transformData(
+        [...expenses].sort((a, b) => a.amount - b.amount),
+      ),
     };
   }, [expenses, viewMode, categories, settings, wallets]);
 
-  useEffect(() => {
-    dateSet.clear();
+  const data = useMemo(() => {
     switch (sortMode) {
       case SortMode.DateDesc:
-        setData(transformed.dateDesc);
-        break;
+        return transformed.dateDesc;
       case SortMode.DateAsc:
-        setData(transformed.dateAsc);
-        break;
+        return transformed.dateAsc;
       case SortMode.AmountDesc:
-        setData(transformed.amountDesc);
-        break;
+        return transformed.amountDesc;
       case SortMode.AmountAsc:
-        setData(transformed.amountAsc);
-        break;
+        return transformed.amountAsc;
       default:
-        break;
+        return [];
     }
-  }, [dateSet, sortMode, transformed]);
+  }, [transformed, sortMode]);
 
   return (
     <>
@@ -183,13 +170,13 @@ export function DataTable({
           </thead>
           <tbody>
             {data.map((d) => {
-              const hasTheDate = dateSet.has(d.date);
+              const hasTheDate = shownDates.has(d.date);
               if (
                 settings.combineDate &&
                 (sortMode === SortMode.DateAsc ||
                   sortMode === SortMode.DateDesc)
               ) {
-                dateSet.add(d.date);
+                shownDates.add(d.date);
               }
               return (
                 <tr key={d.id}>

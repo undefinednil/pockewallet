@@ -43,7 +43,7 @@ Notes:
 ## Tests
 
 ```bash
-go test ./...   # 18 tests, entirely offline
+go test ./...   # 20 tests, entirely offline
 go vet ./...
 ```
 
@@ -94,9 +94,10 @@ Database file: `SQLITE_PATH` (default `./data/pockewallet.db`; `/data/pockewalle
 
 When `STATIC_PATH` exists, the server serves it at `/`:
 
-- Unknown non-API paths fall back to `index.html` (SPA fallback), covering client routes like `/sync` and `/settings` and the OAuth callback `/?code=...&state=...`.
-- Cache headers: `/assets/*` → `public, max-age=31536000, immutable`; `index.html`, `sw.js`, `manifest.json` → `no-cache`; everything else → `public, max-age=86400`.
-- Only GET/HEAD are served.
+- Unknown route-like paths fall back to `index.html` (SPA fallback), covering client routes like `/sync` and `/settings` and the OAuth callback `/?code=...&state=...`.
+- Missing **file-like** paths (anything under `assets/`, anything under `.well-known/`, or a final path segment with a dot) return a JSON `404` instead of the SPA. Serving `index.html` for a missing bundle would make the browser execute HTML as a module and poison caches; dotted paths are therefore reserved for files, and client routes must not contain dots.
+- Cache headers: `/assets/*` → `public, max-age=31536000, immutable`; `index.html`, `sw.js`, `manifest.json` → `no-cache`; everything else → `public, max-age=86400`. JSON responses (including errors) are `no-store`.
+- Only GET/HEAD are served; other methods get a JSON `405` with `Allow`. CORS preflight `OPTIONS` requests are answered by the CORS middleware (see `CORS_ORIGINS`); all other `OPTIONS` requests fall through to the 405 path.
 
 ## Docker
 
@@ -116,7 +117,7 @@ docker run --env-file backend/.env -p 8080:8080 -v pockewallet-data:/data pockew
 docker compose -f backend/docker-compose.yml up --build
 ```
 
-The image sets `HTTP_ADDRESS=:8080`, `STATIC_PATH=/app/dist`, and `SQLITE_PATH=/data/pockewallet.db`, and has a healthcheck against `/health`. The compose file pins `STATIC_PATH` and `SQLITE_PATH` through `environment` (which overrides `env_file`), so those keys in `.env` only affect bare-metal runs. If every page returns a JSON `not found`, the static directory was missing — the startup log prints the resolved path.
+The image sets `HTTP_ADDRESS=:8080`, `STATIC_PATH=/app/dist`, and `SQLITE_PATH=/data/pockewallet.db`, and has a healthcheck against `/health`. The compose file pins `HTTP_ADDRESS`, `STATIC_PATH`, and `SQLITE_PATH` through `environment` (which overrides `env_file`), so those keys in `.env` only affect bare-metal runs — changing `HTTP_ADDRESS` in `.env` would otherwise break the `8080:8080` port mapping and the healthcheck. If every page returns a JSON `not found`, the static directory was missing — the startup log prints the resolved path.
 
 The container entrypoint starts as root only to repair ownership of `/data` — Docker creates a missing bind-mount directory as root — and then drops privileges to the `app` user via `su-exec`, so a `./data:/data` bind mount works without a manual `chown`. If the database still fails to open with a permission error, make the host directory writable by uid 10001: `sudo chown -R 10001:10001 backend/data`.
 

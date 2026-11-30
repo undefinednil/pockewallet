@@ -8,7 +8,12 @@ import (
 )
 
 func (s *Server) handleWalletInfo(w http.ResponseWriter, r *http.Request) {
-	info, err := s.store.Info(r.Context(), userIDFrom(r.Context()), queryInt(r, "tz", 0))
+	tz, ok := queryInt(r, "tz", 0)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid tz")
+		return
+	}
+	info, err := s.store.Info(r.Context(), userIDFrom(r.Context()), tz)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -17,7 +22,17 @@ func (s *Server) handleWalletInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExpensesPull(w http.ResponseWriter, r *http.Request) {
-	expenses, err := s.store.PullExpenses(r.Context(), userIDFrom(r.Context()), queryInt(r, "year", 0), queryInt(r, "tz", 0))
+	year, ok := queryInt(r, "year", 0)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid year")
+		return
+	}
+	tz, ok := queryInt(r, "tz", 0)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid tz")
+		return
+	}
+	expenses, err := s.store.PullExpenses(r.Context(), userIDFrom(r.Context()), year, tz)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -34,7 +49,7 @@ func (s *Server) handleExpensesPush(w http.ResponseWriter, r *http.Request) {
 		Expenses *[]Expense `json:"expenses"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeDecodeError(w, err)
 		return
 	}
 	if body.Expenses == nil {
@@ -54,7 +69,7 @@ func (s *Server) handleExpensesBackup(w http.ResponseWriter, r *http.Request) {
 		Tz   int `json:"tz"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeDecodeError(w, err)
 		return
 	}
 	if err := s.store.BackupExpenses(r.Context(), userIDFrom(r.Context()), body.Year, body.Tz); err != nil {
@@ -76,7 +91,7 @@ func (s *Server) handleOtherPull(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleOtherPush(w http.ResponseWriter, r *http.Request) {
 	var fields map[string]json.RawMessage
 	if err := decodeJSON(r, &fields); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeDecodeError(w, err)
 		return
 	}
 	timestampRaw, ok := fields["timestamp"]
@@ -115,16 +130,19 @@ func (s *Server) handleOtherBackup(w http.ResponseWriter, r *http.Request) {
 	writeMsg(w, http.StatusOK, "ok")
 }
 
-func queryInt(r *http.Request, key string, fallback int) int {
-	value := r.URL.Query().Get(key)
-	if value == "" {
-		return fallback
+// queryInt parses an integer query parameter. It returns the fallback when
+// the parameter is absent, and ok=false when a present value is not a number:
+// silently defaulting could bucket data into the wrong year or timezone.
+func queryInt(r *http.Request, key string, fallback int) (value int, ok bool) {
+	raw := r.URL.Query().Get(key)
+	if raw == "" {
+		return fallback, true
 	}
-	parsed, err := strconv.Atoi(value)
+	parsed, err := strconv.Atoi(raw)
 	if err != nil {
-		return fallback
+		return fallback, false
 	}
-	return parsed
+	return parsed, true
 }
 
 func isJSONNumber(raw json.RawMessage) bool {

@@ -58,6 +58,9 @@ func TestStaticServing(t *testing.T) {
 		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 			t.Fatalf("Content-Type = %q, want text/html", ct)
 		}
+		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+		}
 	})
 
 	t.Run("spa fallback for unknown route", func(t *testing.T) {
@@ -70,6 +73,59 @@ func TestStaticServing(t *testing.T) {
 		}
 		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
 			t.Fatalf("Cache-Control = %q, want no-cache", got)
+		}
+	})
+
+	t.Run("missing file is 404, not spa fallback", func(t *testing.T) {
+		for _, path := range []string{
+			"/assets/missing-chunk-12345678.js",
+			"/assets/missing-style.css",
+			"/assets/",
+			"/assets",
+			"/missing.png",
+			"/.well-known/apple-app-site-association",
+			// Dotted paths count as files: the router contract is that
+			// client-side routes contain no dots (see src/main.tsx).
+			"/user/john.doe",
+		} {
+			resp := app.request(t, http.MethodGet, path, nil)
+			if resp.StatusCode != http.StatusNotFound {
+				t.Fatalf("%s status = %d, want 404", path, resp.StatusCode)
+			}
+			if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+				t.Fatalf("%s Content-Type = %q, want application/json", path, ct)
+			}
+			if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("%s Cache-Control = %q, want no-store", path, got)
+			}
+		}
+	})
+
+	t.Run("wrong method on api paths is 405", func(t *testing.T) {
+		cases := []struct {
+			method string
+			path   string
+			allow  string
+		}{
+			{http.MethodGet, "/authorize", http.MethodPost},
+			{http.MethodGet, "/api/authorize", http.MethodPost},
+			{http.MethodGet, "/refresh", http.MethodPost},
+			{http.MethodDelete, "/health", http.MethodGet},
+			{http.MethodPost, "/logout", http.MethodGet},
+			{http.MethodPatch, "/me", http.MethodGet},
+			{http.MethodGet, "/wallet/expenses/push", http.MethodPost},
+		}
+		for _, tc := range cases {
+			resp := app.request(t, tc.method, tc.path, nil)
+			if resp.StatusCode != http.StatusMethodNotAllowed {
+				t.Fatalf("%s %s status = %d, want 405", tc.method, tc.path, resp.StatusCode)
+			}
+			if got := resp.Header.Get("Allow"); got != tc.allow {
+				t.Fatalf("%s %s Allow = %q, want %q", tc.method, tc.path, got, tc.allow)
+			}
+			if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+				t.Fatalf("%s %s Content-Type = %q, want application/json", tc.method, tc.path, ct)
+			}
 		}
 	})
 
@@ -118,6 +174,34 @@ func TestStaticServing(t *testing.T) {
 		}
 	})
 
+	t.Run("head on missing file is 404", func(t *testing.T) {
+		resp := app.request(t, http.MethodHead, "/assets/missing-chunk-12345678.js", nil)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", resp.StatusCode)
+		}
+		if body := readBody(t, resp); body != "" {
+			t.Fatalf("HEAD body = %q, want empty", body)
+		}
+	})
+
+	t.Run("query strings", func(t *testing.T) {
+		resp := app.request(t, http.MethodGet, "/sync?code=abc&state=xyz", nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("route with query status = %d, want 200", resp.StatusCode)
+		}
+		if !strings.Contains(readBody(t, resp), "pockewallet-index") {
+			t.Fatal("route with query did not serve index.html")
+		}
+
+		resp = app.request(t, http.MethodGet, "/assets/index-abc.js?x=1", nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("asset with query status = %d, want 200", resp.StatusCode)
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Fatalf("asset with query Cache-Control = %q", got)
+		}
+	})
+
 	t.Run("unknown api is json 404", func(t *testing.T) {
 		for _, path := range []string{"/api/nope", "/api/wallet/nope"} {
 			resp := app.request(t, http.MethodGet, path, nil)
@@ -151,6 +235,9 @@ func TestStaticServing(t *testing.T) {
 		}
 		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 			t.Fatalf("Content-Type = %q, want application/json", ct)
+		}
+		if got := resp.Header.Get("Allow"); got != "GET, HEAD, OPTIONS" {
+			t.Fatalf("Allow = %q, want GET, HEAD, OPTIONS", got)
 		}
 	})
 

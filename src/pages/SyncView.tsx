@@ -8,6 +8,7 @@ import { Categories } from "../localStorage/categories";
 import { Exchanges } from "../localStorage/exchanges";
 import { Expenses } from "../localStorage/expenses";
 import { Memo } from "../localStorage/memo";
+import { RecentDescriptions } from "../localStorage/recentDescriptions";
 import { Recurrences } from "../localStorage/recurrences";
 import { Settings } from "../localStorage/settings";
 import { openDb } from "../localStorage/shared";
@@ -15,7 +16,6 @@ import { Synonyms } from "../localStorage/synonyms";
 import { Wallets } from "../localStorage/wallets";
 import { fetchJson, postJson } from "../utils/api";
 import {
-  STORE_DESCRIPTIONS,
   STORE_OAUTH_ERROR,
   STORE_OAUTH_STATE,
   STORE_VERIFIER,
@@ -247,9 +247,7 @@ export function SyncView() {
         recurrences: Recurrences.readAll(),
         synonyms: Synonyms.readAll(),
         exchanges: Exchanges.readAll(),
-        recentDescriptions: JSON.parse(
-          localStorage.getItem(STORE_DESCRIPTIONS) ?? "{}",
-        ),
+        recentDescriptions: RecentDescriptions.readAll(),
         settings: JSON.stringify(Settings.read()),
         timestamp: Date.now(),
         memo: Memo.read(),
@@ -274,7 +272,7 @@ export function SyncView() {
         recurrences: Recurrences.Recurrence[];
         synonyms: Synonyms.SynonymGroup[];
         exchanges: Exchanges.Exchange[];
-        recentDescriptions: unknown;
+        recentDescriptions: RecentDescriptions.Store;
         settings: string;
         memo: string;
       }>("/api/wallet/other/pull");
@@ -283,10 +281,7 @@ export function SyncView() {
       Recurrences.writeAll(data.recurrences ?? []);
       Synonyms.writeAll(data.synonyms ?? []);
       Exchanges.writeAll(data.exchanges ?? []);
-      localStorage.setItem(
-        STORE_DESCRIPTIONS,
-        JSON.stringify(data.recentDescriptions ?? {}),
-      );
+      RecentDescriptions.writeAll(data.recentDescriptions ?? {});
       if (data.settings) {
         Settings.write(JSON.parse(data.settings) as Settings.Settings);
       }

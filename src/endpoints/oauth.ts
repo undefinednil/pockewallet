@@ -1,3 +1,5 @@
+import { fetchJson, postJson } from "../utils/api";
+
 export type ChallengeVerifier = {
   codeChallenge: string;
   codeVerifier: string;
@@ -29,23 +31,6 @@ export type CommonResp = {
 };
 
 export type AuthorizeResp = {} & CommonResp;
-
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
-  return res.json();
-}
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { credentials: "include" });
-  if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
-  return res.json();
-}
 
 function arrayToBase64Url(array: Uint8Array): string {
   let src = "";
@@ -79,7 +64,7 @@ export class MyOAuthOidc {
 
   public async redirectLogin(req: LoginReq) {
     const issuer = this.issuer.replace(/\/+$/, "");
-    this.discoveryPromise ??= getJson<OidcDiscovery>(
+    this.discoveryPromise ??= fetchJson<OidcDiscovery>(
       `${issuer}/.well-known/openid-configuration`,
     );
     let discovery: OidcDiscovery;
@@ -102,8 +87,12 @@ export class MyOAuthOidc {
     window.location.replace(`${discovery.authorization_endpoint}?${params}`);
   }
 
-  public authorize(req: AuthorizeReq): Promise<AuthorizeResp> {
-    return postJson<AuthorizeResp>(this.authorizeEndpoint, req);
+  public async authorize(req: AuthorizeReq): Promise<AuthorizeResp> {
+    const resp = await postJson<AuthorizeResp>(this.authorizeEndpoint, req);
+    if (resp.ok === false) {
+      throw new Error(resp.msg || "authorization failed");
+    }
+    return resp;
   }
 }
 

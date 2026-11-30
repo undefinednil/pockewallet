@@ -85,7 +85,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		State        string `json:"state"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeDecodeError(w, err)
 		return
 	}
 	if req.Code == "" || req.CodeVerifier == "" || req.RedirectURI == "" || req.State == "" {

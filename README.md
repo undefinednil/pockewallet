@@ -114,12 +114,15 @@ docker compose -f backend/docker-compose.yml up --build
 
 nginx is now a **pure reverse proxy** to `127.0.0.1:8080` — it no longer serves static files, because the Go server serves both the SPA and the API. `client_max_body_size` must match the backend's 10 MB body limit. See [`backend/deploy/nginx.conf.example`](./backend/deploy/nginx.conf.example).
 
+Behind Cloudflare, set the zone's **Browser Cache TTL** to _Respect Existing Headers_: the default (4 hours) overrides the origin's `no-cache` on `index.html`/`sw.js`, so a recently visited browser can reuse a stale app shell. After a deploy that changes `sw.js`, purging the cache makes the rollout immediate. The backend answers missing asset URLs with a JSON 404 (never the SPA index), so an outdated page can no longer cache HTML in place of a chunk.
+
 ## Troubleshooting
 
 - **"OAuth is not configured in this build" on login** — the image was built without `VITE_OAUTH_ISSUER` / `VITE_CLIENT_ID`. Set them in `backend/.env` and rebuild the image (`up -d --build`); changing them requires a rebuild because they are inlined into the bundle.
 - **Login says it could not reach the OAuth server** — the browser fetches OIDC discovery cross-origin, so the app origin must be listed in `MYOAUTH_ALLOWED_ORIGINS` on the myoauth server, and the container restarted after changing it. Verify by opening `https://<issuer>/.well-known/openid-configuration` in a browser tab — if that works but login does not, it is the allowed-origins list.
 - **"Login requires HTTPS"** — cookies, WebCrypto, and the service worker need a secure context; serve the app over HTTPS (localhost is exempt).
 - **Old build keeps loading on a device** — the service worker self-updates: fully close and reopen the app (if it was installed before the auto-update fix, it may take two launches). New deploys activate automatically once a device has picked up this release.
+- **"Failed to fetch dynamically imported module" on every route right after a deploy** — the tab was running the previous build, whose chunk files no longer exist on the server. Current builds recover on their own (the page reloads once); a tab opened by an older build needs one manual refresh.
 - **Every page returns a JSON `not found`** — the backend could not find `STATIC_PATH`; the startup log prints the resolved path.
 
 ## API reference
@@ -145,15 +148,18 @@ All wallet/auth routes exist under both `/api/...` and bare `/...` paths. Auth i
 ## PWA
 
 - `public/manifest.json` — web app manifest (name, icons, display mode).
-- `public/sw.js` — service worker **template**. The `swPrecache` Vite plugin ([`vite.config.ts`](./vite.config.ts)) rewrites `CACHE_NAME` (to a hash of the precache list) and fills `PRECACHE_URLS` with the built asset URLs at build time. Do not edit the cache version by hand.
-- Caching strategy: navigations are network-first (falling back to the cache when offline), hashed `/assets/*` JS/CSS bundles are cache-first, and other GET requests use stale-while-revalidate; `/api/` requests bypass the service worker entirely.
-- The registration script in `index.html` checks for updates on load and hourly while visible, activates a waiting worker immediately (message handshake, so installed PWAs do not stay stuck on an old build), and reloads the page once when a new worker takes control. Deploys roll out automatically without unregistering the service worker.
+- `public/sw.js` — service worker **template**. The `swPrecache` Vite plugin ([`vite.config.ts`](./vite.config.ts)) rewrites `CACHE_NAME` (a hash of the precache list plus `index.html` and `manifest.json`) and fills `PRECACHE_URLS` with the built asset URLs at build time; the build fails if the template markers are missing. Do not edit the cache version by hand.
+- Caching strategy: navigations are network-first (falling back to the cache when offline), hashed `/assets/*` JS/CSS bundles are cache-first, and other GET requests use stale-while-revalidate. All API requests (`/api/*`, `/wallet/*`, and the bare `/authorize`, `/refresh`, `/check`, `/me`, `/logout`, `/health`) and Vite dev-server modules bypass the service worker entirely. Error responses and HTML served under a script/style URL are never cached, and missing asset URLs (a path with a file extension or under `/assets/`) return a real 404 — stale pages after a deploy can never poison the cache with the SPA index.
+- Precaching is atomic where it matters: if the app shell (`index.html`, entry JS/CSS) cannot be fetched, the new worker's install fails and the old worker keeps serving; only optional entries (icons, manifest) may be skipped.
+- Stale-tab recovery: when a lazy route chunk fails to load (a tab still running the previous build after a deploy), the app reloads automatically — at most once per minute, so a persistent failure cannot reload-loop. A boot watchdog does the same if the entry module never runs, and after that shows a retry screen instead of leaving the splash spinner up forever.
+- The registration script in `index.html` checks for updates on load and hourly while visible; new workers activate immediately on install and take control (`skipWaiting` + `clients.claim`). A page reloads once when a _replacement_ worker takes over — the first install that claims an uncontrolled page is adopted without a reload — while pages in the middle of the OAuth callback are never reloaded. Deploys roll out automatically without unregistering the service worker.
 - `index.html` registers the service worker and links the manifest.
 
 ## Lint / Format
 
 ```bash
-npm run fix
+npm run check   # report
+npm run fix     # report and fix
 ```
 
 Uses [Biome](https://biomejs.dev/) for linting and formatting.
@@ -166,4 +172,4 @@ go test ./...
 go vet ./...
 ```
 
-The 18 tests are fully offline (no OAuth server or network needed).
+The 20 tests are fully offline (no OAuth server or network needed).

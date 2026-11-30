@@ -1,5 +1,5 @@
 import { STORE_EXPENSES } from "../utils/consts";
-import { normalizeForSearch } from "../utils/utils";
+import { normalizeForSearch, parseStored } from "../utils/utils";
 import { Synonyms } from "./synonyms";
 
 export namespace Expenses {
@@ -14,11 +14,7 @@ export namespace Expenses {
   };
 
   export function readAll() {
-    const storage = localStorage.getItem(STORE_EXPENSES);
-    if (!storage) {
-      return [];
-    }
-    return JSON.parse(storage) as Expense[];
+    return parseStored<Expense[]>(localStorage.getItem(STORE_EXPENSES), []);
   }
 
   export function readRange(

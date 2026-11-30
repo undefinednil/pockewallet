@@ -23,16 +23,95 @@
   <body>
     <div id="root"><div class="_boot"><span class="_sp"></span></div></div>
     <script>performance.mark("html-parsed")</script>
+    <script>
+      // Boot watchdog: if the entry module never runs (failed fetch, stale
+      // cache), reload once automatically instead of spinning forever. If it
+      // still does not run, show a retry button. The stored key is the
+      // timestamp of the last automatic recovery (mirrored in src/main.tsx),
+      // and reloads are throttled to one per RECOVERY_WINDOW_MS so a
+      // persistent failure cannot reload-loop.
+      (() => {
+        const RECOVERY_WINDOW_MS = 60000;
+        const readLast = () => {
+          try {
+            return Number(sessionStorage.getItem("pw:boot-recovery") ?? 0);
+          } catch {
+            return Date.now(); // storage unavailable: never auto reload
+          }
+        };
+        const markRecovery = () => {
+          try {
+            sessionStorage.setItem("pw:boot-recovery", String(Date.now()));
+            return true;
+          } catch {
+            // Cannot record the attempt; callers must not reload without it.
+            return false;
+          }
+        };
+        const showRetry = () => {
+          const box = document.querySelector("._boot");
+          if (!box || box.querySelector("button")) return;
+          box.style.flexDirection = "column";
+          box.style.gap = "1rem";
+          const spinner = box.querySelector("._sp");
+          if (spinner) spinner.style.display = "none";
+          const msg = document.createElement("p");
+          msg.textContent =
+            "The app could not start. Check your connection and try again.";
+          msg.style.cssText =
+            "margin:0;color:#4a5568;font-size:.95rem;text-align:center";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = "Reload";
+          btn.style.cssText =
+            "padding:.5rem 1.25rem;border:none;border-radius:.375rem;background:#3182ce;color:#fff;font-size:1rem;font-weight:600;cursor:pointer";
+          btn.onclick = () => {
+            markRecovery();
+            window.location.reload();
+          };
+          box.appendChild(msg);
+          box.appendChild(btn);
+        };
+        const check = () => {
+          if (window.__pwRendered) return;
+          if (document.visibilityState === "hidden") {
+            // Do not abort a download in a background tab; re-check later.
+            setTimeout(check, 5000);
+            return;
+          }
+          if (Date.now() - readLast() < RECOVERY_WINDOW_MS) {
+            showRetry();
+            return;
+          }
+          if (!markRecovery()) {
+            showRetry();
+            return;
+          }
+          window.location.reload();
+        };
+        setTimeout(check, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ("serviceWorker" in navigator) {
-        const hadController = !!navigator.serviceWorker.controller;
+        // Flipped on the first controllerchange: the initial install that
+        // claims an uncontrolled page must not reload it, but every later
+        // update must, so long-lived tabs do not stay on an old build.
+        let hadController = !!navigator.serviceWorker.controller;
         let refreshing = false;
         let lastUpdateCheck = 0;
 
         navigator.serviceWorker.addEventListener("controllerchange", () => {
-          // A new worker took over; reload once so the page runs the new build.
-          if (!hadController || refreshing) return;
+          if (!hadController) {
+            hadController = true;
+            return;
+          }
+          if (refreshing) return;
+          // Never reload in the middle of the OAuth callback: a reload would
+          // replay ?code= after the exchange may already have consumed it.
+          const params = new URLSearchParams(window.location.search);
+          if (params.has("code") || params.has("state")) return;
           refreshing = true;
           window.location.reload();
         });
@@ -43,10 +122,6 @@
             .then((registration) => {
               lastUpdateCheck = Date.now();
               registration.update();
-              syncWaitingWorker(registration);
-              registration.addEventListener("updatefound", () =>
-                syncWaitingWorker(registration),
-              );
               document.addEventListener("visibilitychange", () => {
                 if (document.visibilityState !== "visible") return;
                 if (Date.now() - lastUpdateCheck < 60 * 60 * 1000) return;
@@ -55,24 +130,6 @@
               });
             })
             .catch(() => {});
-        });
-      }
-
-      function syncWaitingWorker(registration) {
-        // Activate an updated worker immediately, even while old clients are open.
-        if (registration.waiting && navigator.serviceWorker.controller) {
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-          return;
-        }
-        const worker = registration.installing;
-        if (!worker) return;
-        worker.addEventListener("statechange", () => {
-          if (
-            worker.state === "installed" &&
-            navigator.serviceWorker.controller
-          ) {
-            worker.postMessage({ type: "SKIP_WAITING" });
-          }
         });
       }
     </script>

@@ -80,6 +80,27 @@ func TestYearRange(t *testing.T) {
 	}
 }
 
+func TestInvalidQueryParams(t *testing.T) {
+	app := newTestApp(t, t.TempDir())
+	cookie := authCookie(t, app, "user-1")
+
+	for _, path := range []string{
+		"/wallet/info?tz=abc",
+		"/wallet/expenses/pull?year=2024&tz=abc",
+		"/wallet/expenses/pull?year=abc&tz=0",
+	} {
+		resp := app.request(t, http.MethodGet, path, nil, cookie)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400", path, resp.StatusCode)
+		}
+	}
+
+	resp := app.request(t, http.MethodGet, "/wallet/info?tz=-480", nil, cookie)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("valid tz status = %d, want 200", resp.StatusCode)
+	}
+}
+
 func TestInfoGroupingByLocalYear(t *testing.T) {
 	store, err := OpenStore(t.TempDir() + "/test.db")
 	if err != nil {

@@ -21,25 +21,17 @@ export function MonthlyYearlyTable({
   const [settings] = useState<Settings.Settings>(Settings.read());
 
   const data = useMemo<MonthlyYearlyData[]>(() => {
-    // @ts-expect-error
-    const grouped = Object.groupBy(displayData, (expense) => {
+    // Plain grouping instead of Object.groupBy (ES2024): the monthly view is
+    // the landing view and must render on older mobile browsers.
+    const amounts = new Map<number, number>();
+    for (const expense of displayData) {
       const time = unixToLocalTime(expense.timestamp);
-      return isMonthly ? time.month : time.year;
-    });
-    return Array.from(Object.keys(grouped))
-      .sort((a, b) => {
-        return Number(a) < Number(b) ? -1 : 1;
-      })
-      .map((key: string) => {
-        return {
-          date: key,
-          amount: grouped[key].reduce(
-            (acc: number, cur: Pick<Expenses.Expense, "amount">) =>
-              acc + cur.amount,
-            0,
-          ),
-        } as MonthlyYearlyData;
-      });
+      const key = isMonthly ? time.month : time.year;
+      amounts.set(key, (amounts.get(key) ?? 0) + expense.amount);
+    }
+    return Array.from(amounts.keys())
+      .sort((a, b) => a - b)
+      .map((key) => ({ date: String(key), amount: amounts.get(key) ?? 0 }));
   }, [displayData, isMonthly]);
 
   return (

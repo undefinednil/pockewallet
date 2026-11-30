@@ -1,4 +1,5 @@
 import { STORE_SETTINGS, ViewMode } from "../utils/consts";
+import { parseStored } from "../utils/utils";
 
 export namespace Settings {
   export type Settings = {
@@ -21,8 +22,7 @@ export namespace Settings {
 
   export function read(): Settings {
     const raw = localStorage.getItem(STORE_SETTINGS);
-    if (!raw) return defaultSettings;
-    return { ...defaultSettings, ...JSON.parse(raw) };
+    return { ...defaultSettings, ...parseStored<Partial<Settings>>(raw, {}) };
   }
 
   export function write(data: Settings) {

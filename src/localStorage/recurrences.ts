@@ -4,7 +4,7 @@ import {
   localTimeToUnix,
   unixToLocalTime,
 } from "../utils/time";
-import { getUuid } from "../utils/utils";
+import { getUuid, parseStored } from "../utils/utils";
 import { Expenses } from "./expenses";
 
 export namespace Recurrences {
@@ -31,9 +31,10 @@ export namespace Recurrences {
   };
 
   export function readAll(): Recurrence[] {
-    const storage = localStorage.getItem(STORE_RECURRENCES);
-    if (!storage) return [];
-    return JSON.parse(storage) as Recurrence[];
+    return parseStored<Recurrence[]>(
+      localStorage.getItem(STORE_RECURRENCES),
+      [],
+    );
   }
 
   export function readById(id: string): Recurrence | undefined {

@@ -32,20 +32,38 @@ function swPrecache(): Plugin {
       }
 
       const swPath = join(distDir, "sw.js");
-      let sw = readFileSync(swPath, "utf-8");
+      const sw = readFileSync(swPath, "utf-8");
+      // Hash the precache list plus the non-hashed shell files, so a deploy
+      // that only changes index.html or the manifest still produces a new SW
+      // version and a fresh cache.
+      precacheUrls.sort();
       const hash = createHash("md5")
-        .update(precacheUrls.sort().join(","))
+        .update(precacheUrls.join(","))
+        .update(html)
+        .update(readFileSync(join(distDir, "manifest.json")))
         .digest("hex")
         .slice(0, 8);
-      sw = sw.replace(
+      const withCacheName = sw.replace(
         /const CACHE_NAME = "[^"]+";/,
         `const CACHE_NAME = "pockewallet-${hash}";`,
       );
-      sw = sw.replace(
+      const withPrecache = withCacheName.replace(
         /const PRECACHE_URLS = \[[\s\S]*?\];/,
         `const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};`,
       );
-      writeFileSync(swPath, sw);
+      // Fail the build when the template no longer matches, instead of
+      // silently shipping the dev placeholder (old cache name, no precache).
+      if (withCacheName === sw) {
+        throw new Error(
+          "swPrecache: CACHE_NAME marker not found in dist/sw.js",
+        );
+      }
+      if (withPrecache === withCacheName) {
+        throw new Error(
+          "swPrecache: PRECACHE_URLS marker not found in dist/sw.js",
+        );
+      }
+      writeFileSync(swPath, withPrecache);
     },
   };
 }

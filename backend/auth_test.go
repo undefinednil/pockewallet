@@ -360,6 +360,27 @@ func TestCORS(t *testing.T) {
 		if got := resp.Header.Get("Access-Control-Allow-Methods"); got == "" {
 			t.Fatal("allow-methods missing")
 		}
+		if got := resp.Header.Get("Access-Control-Max-Age"); got == "" {
+			t.Fatal("max-age missing")
+		}
+	})
+
+	t.Run("plain options is not answered as preflight", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodOptions, app.server.URL+"/sync", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := app.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Fatalf("status = %d, want 405", resp.StatusCode)
+		}
+		if got := resp.Header.Get("Allow"); got != "GET, HEAD, OPTIONS" {
+			t.Fatalf("Allow = %q, want GET, HEAD, OPTIONS", got)
+		}
 	})
 
 	t.Run("disallowed origin", func(t *testing.T) {
@@ -425,8 +446,12 @@ func TestCORS(t *testing.T) {
 		if resp.StatusCode == http.StatusForbidden {
 			t.Fatal("same-origin POST must not be rejected")
 		}
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != app.server.URL {
-			t.Fatalf("allow-origin = %q, want %q", got, app.server.URL)
+		// Same-origin requests are not CORS requests: no allow-origin header.
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("allow-origin = %q, want none", got)
+		}
+		if got := resp.Header.Get("Vary"); got != "" {
+			t.Fatalf("Vary = %q, want none", got)
 		}
 	})
 
@@ -446,10 +471,24 @@ func TestCORS(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "https://wallet.example.com" {
-			t.Fatalf("allow-origin = %q", got)
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("allow-origin = %q, want none for same-origin", got)
 		}
 	})
+}
+
+func TestRequestBodyLimit(t *testing.T) {
+	app := newTestApp(t, t.TempDir())
+	// Valid JSON that must be read past the limit to be parsed.
+	oversized := strings.NewReader(`{"code":"` + strings.Repeat("a", maxBodyBytes) + `"}`)
+	resp := app.request(t, http.MethodPost, "/authorize", oversized)
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413", resp.StatusCode)
+	}
+	body := decodeBody(t, resp)
+	if body["ok"] != false {
+		t.Fatalf("body = %v", body)
+	}
 }
 
 func TestIDTokenName(t *testing.T) {

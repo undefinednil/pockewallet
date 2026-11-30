@@ -39,6 +39,25 @@ func (s *Server) handler() http.Handler {
 	auth := s.authMiddleware
 
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("/health", methodNotAllowed(http.MethodGet))
+
+	// allowedMethods drives the wrong-method handlers below: without them a
+	// request like GET /authorize falls through to the "/" catch-all and gets
+	// the SPA index instead of a 405.
+	allowedMethods := map[string]string{
+		"/authorize":              http.MethodPost,
+		"/refresh":                http.MethodPost,
+		"/check":                  http.MethodGet,
+		"/me":                     http.MethodGet,
+		"/logout":                 http.MethodGet,
+		"/wallet/info":            http.MethodGet,
+		"/wallet/expenses/pull":   http.MethodGet,
+		"/wallet/expenses/push":   http.MethodPost,
+		"/wallet/expenses/backup": http.MethodPost,
+		"/wallet/other/pull":      http.MethodGet,
+		"/wallet/other/push":      http.MethodPost,
+		"/wallet/other/backup":    http.MethodPost,
+	}
 
 	for _, prefix := range []string{"", "/api"} {
 		mux.HandleFunc("POST "+prefix+"/authorize", s.handleAuthorize)
@@ -53,6 +72,9 @@ func (s *Server) handler() http.Handler {
 		mux.Handle("GET "+prefix+"/wallet/other/pull", auth(http.HandlerFunc(s.handleOtherPull)))
 		mux.Handle("POST "+prefix+"/wallet/other/push", auth(http.HandlerFunc(s.handleOtherPush)))
 		mux.Handle("POST "+prefix+"/wallet/other/backup", auth(http.HandlerFunc(s.handleOtherBackup)))
+		for path, method := range allowedMethods {
+			mux.HandleFunc(prefix+path, methodNotAllowed(method))
+		}
 	}
 
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +86,24 @@ func (s *Server) handler() http.Handler {
 	mux.Handle("/wallet/", notFound)
 	mux.Handle("/", s.static)
 
-	return s.logRequests(corsMiddleware(mux, s.cfg.CORSOrigins))
+	return s.logRequests(securityHeaders(corsMiddleware(mux, s.cfg.CORSOrigins)))
+}
+
+// methodNotAllowed answers requests whose method does not match the route with
+// a JSON 405 instead of letting them fall through to the SPA catch-all.
+func methodNotAllowed(allow string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", allow)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+// securityHeaders applies hardening headers to every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) logRequests(next http.Handler) http.Handler {
@@ -84,6 +123,12 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer (flushing,
+// deadlines) through the recorder.
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
@@ -109,8 +154,10 @@ func corsMiddleware(next http.Handler, origins []string) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" {
-			if origin != requestOrigin(r) && !allowed[origin] {
+		// Same-origin requests are not CORS requests; adding CORS headers (and
+		// Vary: Origin) to them only pollutes shared caches.
+		if origin != "" && origin != requestOrigin(r) {
+			if !allowed[origin] {
 				writeError(w, http.StatusForbidden, "origin not allowed")
 				return
 			}
@@ -119,7 +166,14 @@ func corsMiddleware(next http.Handler, origins []string) http.Handler {
 			w.Header().Add("Vary", "Origin")
 		}
 		if r.Method == http.MethodOptions {
+			// Only real CORS preflights are answered here; any other OPTIONS
+			// request belongs to the mux, which reports 405/404.
+			if origin == "" || r.Header.Get("Access-Control-Request-Method") == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Max-Age", "600")
 			if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
 				w.Header().Set("Access-Control-Allow-Headers", requested)
 			}
@@ -150,14 +204,28 @@ type commonResponse struct {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	// API responses can contain user data and must not be stored by any cache.
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
 
 func writeJSONRaw(w http.ResponseWriter, status int, raw json.RawMessage) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	w.Write(raw)
+}
+
+// writeDecodeError maps a request body decode failure to its status: bodies
+// over the limit get 413, everything else is a 400.
+func writeDecodeError(w http.ResponseWriter, err error) {
+	var maxBytes *http.MaxBytesError
+	if errors.As(err, &maxBytes) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return
+	}
+	writeError(w, http.StatusBadRequest, "invalid request")
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
@@ -220,7 +288,12 @@ func run() error {
 		Addr:              cfg.HTTPAddress,
 		Handler:           app.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// Generous bounds: slow mobile connections must be able to finish
+		// uploading/downloading wallet payloads, but a hung connection cannot
+		// hold a server slot forever.
+		ReadTimeout:  2 * time.Minute,
+		WriteTimeout: 2 * time.Minute,
+		IdleTimeout:  60 * time.Second,
 	}
 
 	errCh := make(chan error, 1)

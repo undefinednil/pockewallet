@@ -1,3 +1,14 @@
+/** Parses a JSON string, returning the fallback for missing or corrupt data
+ * so a damaged localStorage value cannot crash the app on boot. */
+export function parseStored<T>(raw: string | null, fallback: T): T {
+  if (raw === null) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 /** Normalize katakana to hiragana and lowercase for kana-insensitive comparison */
 export function normalizeForSearch(str: string): string {
   return str

@@ -38,8 +38,7 @@
       "!**/node_modules",
       "!**/dist",
       "!**/bench/dist-*",
-      "!**/tsconfig.*",
-      "!**/src/main.tsx"
+      "!**/tsconfig.*"
     ]
   }
 }

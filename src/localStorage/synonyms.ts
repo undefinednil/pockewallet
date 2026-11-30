@@ -1,5 +1,5 @@
 import { STORE_SYNONYMS } from "../utils/consts";
-import { normalizeForSearch } from "../utils/utils";
+import { normalizeForSearch, parseStored } from "../utils/utils";
 
 export namespace Synonyms {
   export type SynonymGroup = {
@@ -8,11 +8,10 @@ export namespace Synonyms {
   };
 
   export function readAll(): SynonymGroup[] {
-    const storage = localStorage.getItem(STORE_SYNONYMS);
-    if (!storage) {
-      return [];
-    }
-    return JSON.parse(storage) as SynonymGroup[];
+    return parseStored<SynonymGroup[]>(
+      localStorage.getItem(STORE_SYNONYMS),
+      [],
+    );
   }
 
   export function readById(id: string): SynonymGroup | undefined {

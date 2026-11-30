@@ -12,7 +12,9 @@ services:
       - "127.0.0.1:8080:8080"
     env_file: .env
     environment:
-      # Container paths are fixed; these override any values in .env.
+      # Container values are fixed; these override any values in .env (the
+      # healthcheck and port mapping assume the server listens on 8080).
+      HTTP_ADDRESS: ":8080"
       STATIC_PATH: /app/dist
       SQLITE_PATH: /data/pockewallet.db
     volumes:

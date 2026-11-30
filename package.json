@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc -b && vite build",
-    "fix": "npx biome check --write ./"
+    "check": "biome check ./",
+    "fix": "biome check --write ./"
   },
   "dependencies": {
     "@nivo/bar": "^0.99.0",

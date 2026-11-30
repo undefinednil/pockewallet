@@ -1,4 +1,5 @@
 import { STORE_EXCHANGES } from "../utils/consts";
+import { parseStored } from "../utils/utils";
 
 export namespace Exchanges {
   export type Exchange = {
@@ -12,11 +13,7 @@ export namespace Exchanges {
   };
 
   export function readAll(): Exchange[] {
-    const storage = localStorage.getItem(STORE_EXCHANGES);
-    if (!storage) {
-      return [];
-    }
-    return JSON.parse(storage) as Exchange[];
+    return parseStored<Exchange[]>(localStorage.getItem(STORE_EXCHANGES), []);
   }
 
   export function readById(id: string): Exchange | undefined {
