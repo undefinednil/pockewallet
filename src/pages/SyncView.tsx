@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog } from "../components/Dialog";
 import { LeftDrawer } from "../components/LeftDrawer";
 import { PageLayout } from "../components/PageLayout";
 import { oAuthSdk } from "../endpoints/oauth";
 import { useDisclosure } from "../hooks/useDisclosure";
+import { Backup } from "../localStorage/backup";
 import { Categories } from "../localStorage/categories";
 import { Exchanges } from "../localStorage/exchanges";
 import { Expenses } from "../localStorage/expenses";
@@ -98,11 +99,12 @@ export function SyncView() {
   const [localYears, setLocalYears] = useState<number[]>([]);
 
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const [pendingPull, setPendingPull] = useState<{
+  const [pendingAction, setPendingAction] = useState<{
     title: string;
     message: string;
     action: () => Promise<void>;
   } | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const refreshLocalYears = useCallback(() => {
     setLocalYears(getLocalExpenseYears());
@@ -310,6 +312,71 @@ export function SyncView() {
     }
   }
 
+  // ── Local JSON backup ──
+
+  function exportData() {
+    try {
+      const backup = Backup.exportAll();
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(
+        now.getDate(),
+      )}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `pockewallet-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setMessage({
+        text: `Exported ${backup.data.expenses.length} expenses and all other local data`,
+        ok: true,
+      });
+    } catch (err) {
+      setMessage({
+        text: `Export failed: ${(err as Error).message || "unknown error"}`,
+        ok: false,
+      });
+    }
+  }
+
+  async function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Allow selecting the same file again later.
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const backup = Backup.parse(await file.text());
+      setPendingAction({
+        title: "Import backup?",
+        message: `Import "${file.name}" (${backup.data.expenses.length} expenses)? This will replace all local data in this browser.`,
+        action: async () => {
+          try {
+            Backup.importAll(backup);
+            refreshLocalYears();
+            setMessage({ text: `Imported "${file.name}"`, ok: true });
+          } catch (err) {
+            setMessage({
+              text: `Import failed: ${(err as Error).message || "unknown error"}`,
+              ok: false,
+            });
+          }
+        },
+      });
+      onOpen();
+    } catch (err) {
+      setMessage({
+        text: `Invalid backup file: ${(err as Error).message || "unknown error"}`,
+        ok: false,
+      });
+    }
+  }
+
   // ── Auth ──
 
   async function goToLogin() {
@@ -400,18 +467,18 @@ export function SyncView() {
 
   return (
     <PageLayout>
-      {isOpen && pendingPull && (
+      {isOpen && pendingAction && (
         <Dialog
-          title={pendingPull.title}
+          title={pendingAction.title}
           isOpen={isOpen}
           onOpen={onOpen}
           onClose={onClose}
           submit={async () => {
-            await pendingPull.action();
+            await pendingAction.action();
             return true;
           }}
         >
-          {pendingPull.message}
+          {pendingAction.message}
         </Dialog>
       )}
 
@@ -446,6 +513,42 @@ export function SyncView() {
             }}
           >
             {message.text}
+          </div>
+        )}
+
+        {!loading && (
+          <div style={{ ...sectionStyle, marginBottom: "1rem" }}>
+            <div style={sectionTitle}>Export / Import (JSON)</div>
+            <div style={{ ...tsStyle, marginBottom: "0.5rem" }}>
+              Export all locally stored data to a single JSON file, or restore a
+              previously exported file. Importing replaces all local data in
+              this browser.
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn btn-green"
+                style={btnSmall}
+                onClick={exportData}
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={btnSmall}
+                onClick={() => importInputRef.current?.click()}
+              >
+                Import JSON
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: "none" }}
+                onChange={handleImportFile}
+              />
+            </div>
           </div>
         )}
 
@@ -561,7 +664,7 @@ export function SyncView() {
                             style={btnSmall}
                             disabled={syncing || !srv?.liveCount}
                             onClick={() => {
-                              setPendingPull({
+                              setPendingAction({
                                 title: `Pull ${year}?`,
                                 message: `This will overwrite your local ${year} expenses with server data.`,
                                 action: () => pullExpenses(year),
@@ -630,7 +733,7 @@ export function SyncView() {
                   style={btnSmall}
                   disabled={syncing || !serverInfo?.hasOtherData}
                   onClick={() => {
-                    setPendingPull({
+                    setPendingAction({
                       title: "Pull other data?",
                       message:
                         "This will overwrite your local categories, wallets, recurrences, synonyms, and settings with server data.",

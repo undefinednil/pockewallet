@@ -13,6 +13,7 @@ export function DateRangeControls({
   customEndTime,
   setCustomEndTime,
   minYear,
+  hideCustomDates,
   children,
 }: {
   viewMode: ViewMode;
@@ -25,6 +26,8 @@ export function DateRangeControls({
   customEndTime: Date;
   setCustomEndTime: Dispatch<SetStateAction<Date>>;
   minYear?: number;
+  /** Render the date inputs outside this component (e.g. for optional dates). */
+  hideCustomDates?: boolean;
   children?: React.ReactNode;
 }) {
   const currentYear = getYear();
@@ -59,7 +62,7 @@ export function DateRangeControls({
           ))}
         </select>
       )}
-      {viewMode === ViewMode.Custom && (
+      {viewMode === ViewMode.Custom && !hideCustomDates && (
         <>
           <input
             type="date"

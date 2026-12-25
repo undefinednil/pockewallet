@@ -189,13 +189,6 @@ input[type="datetime-local"].input {
   -webkit-text-fill-color: #1a202c;
 }
 
-.input:focus,
-select.input:focus {
-  outline: 2px solid #3182ce;
-  outline-offset: -1px;
-  border-color: #3182ce;
-}
-
 select.input {
   cursor: pointer;
   opacity: 1;
@@ -205,6 +198,13 @@ select.input {
 
 select.input option {
   color: #1a202c;
+}
+
+.input:focus,
+select.input:focus {
+  outline: 2px solid #3182ce;
+  outline-offset: -1px;
+  border-color: #3182ce;
 }
 
 /* Buttons */

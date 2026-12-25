@@ -16,7 +16,15 @@ import { Settings } from "../localStorage/settings";
 import { openDb } from "../localStorage/shared";
 import { Wallets } from "../localStorage/wallets";
 import { ViewMode } from "../utils/consts";
-import { genLocalTime, getDate, unixToLocalTime } from "../utils/time";
+import {
+  genLocalTime,
+  getDate,
+  localDateToUtcDate,
+  newLocalDate,
+  unixToLocalTime,
+} from "../utils/time";
+
+const DAY_MS = 1000 * 60 * 60 * 24;
 
 // Bench instrumentation: one mark per document (unbounded marks would grow
 // the performance timeline on every render).
@@ -38,6 +46,8 @@ export function ExpensesView() {
   const [searchString, setSearchString] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [maxAmount, setMaxAmount] = useState<number | null>(null);
+  const [filterStartTime, setFilterStartTime] = useState<Date | null>(null);
+  const [filterEndTime, setFilterEndTime] = useState<Date | null>(null);
   const [recurrenceChecked, setRecurrenceChecked] = useState(false);
 
   const minYear = useMemo(() => {
@@ -79,37 +89,46 @@ export function ExpensesView() {
 
   const walletId = wallet?.id;
 
+  const filterEndExclusive = useMemo(
+    () =>
+      filterEndTime
+        ? new Date(
+            filterEndTime.getFullYear(),
+            filterEndTime.getMonth(),
+            filterEndTime.getDate() + 1,
+          ).getTime()
+        : undefined,
+    [filterEndTime],
+  );
+
   const displayData = useMemo(() => {
-    if (!expenses || !categories) {
+    if (!expenses) {
       return;
     }
-    if (vm.viewMode === ViewMode.Search) {
-      if (!searchString && !categoryId) {
-        return;
-      }
-      return Expenses.search(expenses, walletId, categoryId, searchString);
+    if (vm.viewMode === ViewMode.Custom) {
+      return Expenses.filter(expenses, {
+        startTime: filterStartTime?.getTime(),
+        endTime: filterEndExclusive,
+        walletId,
+        categoryId: categoryId || undefined,
+        maxAmount: maxAmount ?? undefined,
+        searchString: searchString.trim() || undefined,
+      });
     }
     if (!vm.timeRange) return;
-    const results = Expenses.readRange(
+    return Expenses.readRange(
       expenses,
       vm.timeRange.startTime,
       vm.timeRange.endTime,
       walletId,
     );
-    if (
-      vm.viewMode === ViewMode.Custom &&
-      maxAmount !== null &&
-      maxAmount > 0
-    ) {
-      return results.filter((e) => e.amount <= maxAmount);
-    }
-    return results;
   }, [
     vm.viewMode,
     vm.timeRange,
     walletId,
     expenses,
-    categories,
+    filterStartTime,
+    filterEndExclusive,
     categoryId,
     maxAmount,
     searchString,
@@ -125,6 +144,8 @@ export function ExpensesView() {
     let minMonth = 12;
     let maxMonth = 1;
     let minYear = 9999;
+    let minTs = Number.POSITIVE_INFINITY;
+    let maxTs = Number.NEGATIVE_INFINITY;
     for (const data of displayData) {
       total += data.amount;
       const localTime = unixToLocalTime(data.timestamp);
@@ -133,6 +154,8 @@ export function ExpensesView() {
       minMonth = Math.min(minMonth, localTime.month);
       maxMonth = Math.max(maxMonth, localTime.month);
       minYear = Math.min(minYear, localTime.year);
+      minTs = Math.min(minTs, data.timestamp);
+      maxTs = Math.max(maxTs, data.timestamp);
     }
     let divide = 0;
     let name = "";
@@ -166,15 +189,20 @@ export function ExpensesView() {
       }
       case ViewMode.Custom: {
         name = "day";
-        divide =
-          Math.round(
-            (vm.customEndTime.getTime() - vm.customStartTime.getTime()) /
-              (1000 * 60 * 60 * 24),
-          ) + 1;
+        const startDate = filterStartTime ?? new Date(minTs);
+        const startDay = new Date(
+          startDate.getFullYear(),
+          startDate.getMonth(),
+          startDate.getDate(),
+        ).getTime();
+        const endDate = filterEndTime ?? new Date(maxTs);
+        const endDay = new Date(
+          endDate.getFullYear(),
+          endDate.getMonth(),
+          endDate.getDate() + 1,
+        ).getTime();
+        divide = Math.round((endDay - startDay) / DAY_MS);
         break;
-      }
-      case ViewMode.Search: {
-        return null;
       }
       default: {
         return null;
@@ -189,8 +217,8 @@ export function ExpensesView() {
     vm.viewMode,
     vm.month,
     vm.year,
-    vm.customStartTime,
-    vm.customEndTime,
+    filterStartTime,
+    filterEndTime,
   ]);
 
   return (
@@ -254,9 +282,6 @@ export function ExpensesView() {
             <DropdownItem onClick={() => vm.setViewMode(ViewMode.Custom)}>
               {ViewMode.Custom}
             </DropdownItem>
-            <DropdownItem onClick={() => vm.setViewMode(ViewMode.Search)}>
-              {ViewMode.Search}
-            </DropdownItem>
           </Dropdown>
 
           <Dropdown
@@ -284,25 +309,46 @@ export function ExpensesView() {
           </Dropdown>
         </div>
       </div>
-      <DateRangeControls {...vm} minYear={minYear}>
+      <DateRangeControls {...vm} minYear={minYear} hideCustomDates>
         {vm.viewMode === ViewMode.Custom && (
-          <input
-            type="number"
-            className="input"
-            placeholder="Max amount"
-            value={maxAmount ?? ""}
-            onChange={(event) => {
-              const val = event.target.value;
-              setMaxAmount(val === "" ? null : Number.parseFloat(val));
-            }}
-          />
-        )}
-        {vm.viewMode === ViewMode.Search && (
           <>
+            <input
+              type="date"
+              className="input"
+              aria-label="From date"
+              value={
+                filterStartTime
+                  ? localDateToUtcDate(filterStartTime)
+                      .toISOString()
+                      .slice(0, 10)
+                  : ""
+              }
+              onChange={(event) => {
+                setFilterStartTime(
+                  event.target.value ? newLocalDate(event.target.value) : null,
+                );
+              }}
+            />
+            <input
+              type="date"
+              className="input"
+              aria-label="To date"
+              value={
+                filterEndTime
+                  ? localDateToUtcDate(filterEndTime).toISOString().slice(0, 10)
+                  : ""
+              }
+              onChange={(event) => {
+                setFilterEndTime(
+                  event.target.value ? newLocalDate(event.target.value) : null,
+                );
+              }}
+            />
             <input
               id="searchString"
               type="text"
               className="input"
+              placeholder="Search description"
               value={searchString}
               onChange={(event) => {
                 setSearchString(event.target.value);
@@ -315,17 +361,27 @@ export function ExpensesView() {
                 setCategoryId(event.target.value);
               }}
             >
-              <option value="">-</option>
+              <option value="">All categories</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
                 </option>
               ))}
             </select>
+            <input
+              type="number"
+              className="input"
+              placeholder="Max amount"
+              value={maxAmount ?? ""}
+              onChange={(event) => {
+                const val = event.target.value;
+                setMaxAmount(val === "" ? null : Number.parseFloat(val));
+              }}
+            />
           </>
         )}
       </DateRangeControls>
-      {wallet && (
+      {displayData && (wallet || settings.displayCount) && (
         <>
           <div
             style={{
@@ -336,15 +392,23 @@ export function ExpensesView() {
             }}
           >
             <span style={{ margin: 0 }}>
-              {"Total: "}
-              {wallet.currency && `${wallet.currency} `}
-              {displayData
-                ? Math.round(
+              {wallet && (
+                <>
+                  {"Total: "}
+                  {wallet.currency && `${wallet.currency} `}
+                  {Math.round(
                     displayData.reduce((acc, cur) => acc + cur.amount, 0) * 100,
-                  ) / 100
-                : 0}
+                  ) / 100}
+                </>
+              )}
+              {settings.displayCount && (
+                <>
+                  {wallet ? " · " : ""}
+                  {`Count: ${displayData.length}`}
+                </>
+              )}
             </span>
-            {amountPerX && (
+            {wallet && amountPerX && (
               <span style={{ margin: 0 }}>
                 {`Per ${amountPerX.name}: `}
                 {wallet.currency && `${wallet.currency} `}
@@ -357,8 +421,7 @@ export function ExpensesView() {
       )}
       {(vm.viewMode === ViewMode.Today ||
         vm.viewMode === ViewMode.Daily ||
-        vm.viewMode === ViewMode.Custom ||
-        vm.viewMode === ViewMode.Search) &&
+        vm.viewMode === ViewMode.Custom) &&
         displayData && (
           <DataTable
             displayData={displayData}

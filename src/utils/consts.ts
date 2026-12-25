@@ -28,7 +28,6 @@ export enum ViewMode {
   Monthly = "Monthly",
   Yearly = "Yearly",
   Custom = "Custom",
-  Search = "Search",
 }
 
 export enum SortMode {

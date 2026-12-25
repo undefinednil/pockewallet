@@ -31,20 +31,47 @@ export namespace Expenses {
     );
   }
 
-  export function search(
+  export type FilterOptions = {
+    /** Inclusive lower bound. */
+    startTime?: number;
+    /** Exclusive upper bound. */
+    endTime?: number;
+    walletId?: string;
+    categoryId?: string;
+    maxAmount?: number;
+    searchString?: string;
+  };
+
+  /** Filter expenses by any combination of fields; omitted fields don't filter. */
+  export function filter(
     expenses: Expense[],
-    walletId?: string,
-    categoryId?: string,
-    searchString?: string,
-  ) {
+    options: FilterOptions = {},
+  ): Expense[] {
+    const {
+      startTime,
+      endTime,
+      walletId,
+      categoryId,
+      maxAmount,
+      searchString,
+    } = options;
     const searchTerms = searchString ? Synonyms.expandSearch(searchString) : [];
     const normalizedTerms = searchTerms.map(normalizeForSearch);
 
     return expenses.filter((expense) => {
+      if (startTime !== undefined && expense.timestamp < startTime) {
+        return false;
+      }
+      if (endTime !== undefined && expense.timestamp >= endTime) {
+        return false;
+      }
       if (walletId && expense.walletId !== walletId) {
         return false;
       }
       if (categoryId && expense.categoryId !== categoryId) {
+        return false;
+      }
+      if (maxAmount !== undefined && expense.amount > maxAmount) {
         return false;
       }
       if (searchString) {

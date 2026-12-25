@@ -8,11 +8,12 @@ A simple PWA to track your expenses. Data lives in the browser (localStorage), s
 - Customizable categories.
 - Multiple wallets management, including wallet-to-wallet exchanges.
 - Recurring expenses with automatic tracking, including creating upcoming occurrences early (records a payment before its due date and updates the recurrence amount if the price changed).
-- View by day/month/year/search.
+- View by day/month/year, plus a filterable view (date range, category, amount, and description search) that shows everything by default.
 - Pie and bar chart views.
-- Synonyms and recent-description completion.
+- Synonyms and recent-description completion (up to 1000 descriptions per wallet).
 - Memo and settings.
 - Cross-device sync protected by OIDC login (push/pull/backup per year).
+- Local JSON export/import of all data from the Sync page.
 
 ## Screenshots
 
@@ -97,6 +98,7 @@ The server listens on `:8080` and serves the API. To also serve the built SPA, p
   - **Offload** is client-side only: it removes the local year's expenses to free browser storage, no server call.
 - **Other data.** Categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo are stored as a single JSON payload per user (live plus backup). Push uploads the local state; pull overwrites local state.
 - **Uploading existing data.** After upgrading, a user's existing browser data is not on the server yet — log in and use **Push** on the Sync page for each year plus **Push** for the other data.
+- **Local JSON backup.** The Sync page can export all local data (expenses across all years plus categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo) to one JSON file, and import it back. Importing replaces all local data and works without logging in.
 
 ## Deployment
 

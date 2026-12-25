@@ -1,6 +1,6 @@
 import { STORE_DESCRIPTIONS } from "../utils/consts";
 
-const MAX = 100;
+const MAX = 1000;
 
 export namespace RecentDescriptions {
   export type Entry = {

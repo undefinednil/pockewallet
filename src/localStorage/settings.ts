@@ -7,6 +7,7 @@ export namespace Settings {
     displayDate: boolean;
     displayConciseDate: boolean;
     combineDate: boolean;
+    displayCount: boolean;
     defaultWallet: string;
     defaultViewMode: ViewMode;
   };
@@ -16,13 +17,22 @@ export namespace Settings {
     displayDate: true,
     displayConciseDate: true,
     combineDate: true,
+    displayCount: true,
     defaultWallet: "",
     defaultViewMode: ViewMode.Daily,
   };
 
   export function read(): Settings {
     const raw = localStorage.getItem(STORE_SETTINGS);
-    return { ...defaultSettings, ...parseStored<Partial<Settings>>(raw, {}) };
+    const settings: Settings = {
+      ...defaultSettings,
+      ...parseStored<Partial<Settings>>(raw, {}),
+    };
+    // Drop values that no longer exist (e.g. the removed Search view mode).
+    if (!Object.values(ViewMode).includes(settings.defaultViewMode)) {
+      settings.defaultViewMode = defaultSettings.defaultViewMode;
+    }
+    return settings;
   }
 
   export function write(data: Settings) {

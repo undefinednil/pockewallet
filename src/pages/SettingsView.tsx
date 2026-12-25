@@ -23,6 +23,7 @@ export function SettingsView() {
   const displayConciseDateInputId = `${idPrefix}-display-concise-date`;
   const combineDateInputId = `${idPrefix}-combine-date`;
   const displayCurrencyInputId = `${idPrefix}-display-currency`;
+  const displayCountInputId = `${idPrefix}-display-count`;
 
   useEffect(() => {
     openDb();
@@ -203,6 +204,30 @@ export function SettingsView() {
                 setSettings((prev) => ({
                   ...prev,
                   displayCurrency: event.target.checked,
+                }));
+              }}
+            />
+            <span className="switch-slider" />
+          </label>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBlock: "0.5rem",
+          }}
+        >
+          <label htmlFor={displayCountInputId}>Display Total Count</label>
+          <label className="switch">
+            <input
+              id={displayCountInputId}
+              type="checkbox"
+              checked={settings.displayCount}
+              onChange={(event) => {
+                setSettings((prev) => ({
+                  ...prev,
+                  displayCount: event.target.checked,
                 }));
               }}
             />
