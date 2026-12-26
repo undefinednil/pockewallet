@@ -59,6 +59,11 @@ window.addEventListener("vite:preloadError", () => {
   window.location.reload();
 });
 
+const BigExpensesView = lazy(() =>
+  import("./pages/BigExpensesView").then((m) => ({
+    default: m.BigExpensesView,
+  })),
+);
 const CategoriesView = lazy(() =>
   import("./pages/CategoriesView").then((m) => ({
     default: m.CategoriesView,
@@ -134,6 +139,10 @@ const router = createBrowserRouter([
       {
         path: "/",
         element: <ExpensesView />,
+      },
+      {
+        path: "/big-expenses",
+        element: withRouteFallback(<BigExpensesView />),
       },
       {
         path: "/categories",

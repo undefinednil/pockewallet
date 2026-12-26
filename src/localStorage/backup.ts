@@ -1,3 +1,4 @@
+import { BigExpenses } from "./bigExpenses";
 import { Categories } from "./categories";
 import { Exchanges } from "./exchanges";
 import { Expenses } from "./expenses";
@@ -14,6 +15,7 @@ export namespace Backup {
 
   export type Data = {
     expenses: Expenses.Expense[];
+    bigExpenses: BigExpenses.Expense[];
     categories: Categories.Category[];
     wallets: Wallets.Wallet[];
     recurrences: Recurrences.Recurrence[];
@@ -39,6 +41,7 @@ export namespace Backup {
       exportedAt: Date.now(),
       data: {
         expenses: Expenses.readAll(),
+        bigExpenses: BigExpenses.readAll(),
         categories: Categories.readAll(),
         wallets: Wallets.readAll(),
         recurrences: Recurrences.readAll(),
@@ -57,6 +60,7 @@ export namespace Backup {
     Categories.writeAll(data.categories);
     Wallets.writeAll(data.wallets);
     Expenses.writeAll(data.expenses);
+    BigExpenses.writeAll(data.bigExpenses ?? []);
     Recurrences.writeAll(data.recurrences);
     Synonyms.writeAll(data.synonyms);
     Exchanges.writeAll(data.exchanges);
@@ -75,6 +79,15 @@ export namespace Backup {
       throw new Error(`missing or invalid "${key}"`);
     }
     return value as T[];
+  }
+
+  /** Older backups predate some stores, so a missing array means "empty". */
+  function readArrayOrEmpty<T>(
+    data: Record<string, unknown>,
+    key: string,
+  ): T[] {
+    const value = data[key];
+    return Array.isArray(value) ? (value as T[]) : [];
   }
 
   function readSettings(raw: unknown): Settings.Settings {
@@ -115,6 +128,7 @@ export namespace Backup {
         typeof parsed.exportedAt === "number" ? parsed.exportedAt : Date.now(),
       data: {
         expenses: readArray<Expenses.Expense>(data, "expenses"),
+        bigExpenses: readArrayOrEmpty<BigExpenses.Expense>(data, "bigExpenses"),
         categories,
         wallets,
         recurrences: readArray<Recurrences.Recurrence>(data, "recurrences"),

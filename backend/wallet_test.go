@@ -340,6 +340,7 @@ func TestOtherDataFlow(t *testing.T) {
 			"recurrences":        []any{},
 			"synonyms":           []any{},
 			"exchanges":          []any{},
+			"bigExpenses":        []map[string]any{{"id": "b1", "amount": 1200}},
 			"recentDescriptions": map[string]any{"lunch": 3},
 			"settings":           `{"currency":"JPY"}`,
 			"timestamp":          int64(1750000000000),
@@ -367,6 +368,9 @@ func TestOtherDataFlow(t *testing.T) {
 		}
 		if !jsonEqual(t, got["categories"], payload["categories"]) {
 			t.Fatalf("categories = %v", got["categories"])
+		}
+		if !jsonEqual(t, got["bigExpenses"], payload["bigExpenses"]) {
+			t.Fatalf("bigExpenses = %v", got["bigExpenses"])
 		}
 		if !jsonEqual(t, got["recentDescriptions"], payload["recentDescriptions"]) {
 			t.Fatalf("recentDescriptions = %v", got["recentDescriptions"])

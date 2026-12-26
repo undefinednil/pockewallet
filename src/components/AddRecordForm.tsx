@@ -1,14 +1,6 @@
-import {
-  type Dispatch,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { Categories } from "../localStorage/categories";
-import { Expenses } from "../localStorage/expenses";
+import type { ExpenseStore } from "../localStorage/expenseStore";
 import { RecentDescriptions } from "../localStorage/recentDescriptions";
 import type { Wallets } from "../localStorage/wallets";
 import {
@@ -24,7 +16,8 @@ import { Dialog } from "./Dialog";
 export function AddRecordForm({
   categories,
   wallet,
-  setExpenses,
+  store,
+  onSaved,
   year,
   month,
   day,
@@ -35,7 +28,8 @@ export function AddRecordForm({
 }: {
   categories: Categories.Category[];
   wallet: Wallets.Wallet | null;
-  setExpenses: Dispatch<SetStateAction<Expenses.Expense[]>>;
+  store: ExpenseStore;
+  onSaved: () => void;
   year: number;
   month: number;
   day: number;
@@ -84,7 +78,7 @@ export function AddRecordForm({
 
   useEffect(() => {
     if (idValue) {
-      const result = Expenses.readById(idValue);
+      const result = store.readById(idValue);
       if (result) {
         setCategoryId(result.categoryId);
         setAmount(result.amount);
@@ -95,7 +89,7 @@ export function AddRecordForm({
         console.warn("No expense found with id: ", idValue);
       }
     }
-  }, [idValue]);
+  }, [idValue, store]);
 
   useEffect(() => {
     if (categories.length && !idValue) {
@@ -113,7 +107,7 @@ export function AddRecordForm({
         if (!wallet || !date) {
           return false;
         }
-        Expenses.write({
+        store.write({
           id: idValue || getUuid(),
           amount: amount || 0,
           categoryId: categoryId,
@@ -123,7 +117,7 @@ export function AddRecordForm({
           recurrenceId,
         });
         RecentDescriptions.add(wallet.id, description, categoryId);
-        setExpenses(Expenses.readAll());
+        onSaved();
         return true;
       }}
       title={"Add Record"}

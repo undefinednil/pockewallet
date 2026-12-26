@@ -9,6 +9,7 @@ import {
   BiNote,
   BiRepeat,
   BiTransfer,
+  BiTrendingUp,
   BiWallet,
 } from "react-icons/bi";
 import { Link } from "react-router-dom";
@@ -49,6 +50,10 @@ export function LeftDrawer() {
           <Link to="/" style={linkStyle} onClick={onClose}>
             <BiDollarCircle />
             <span>Expenses</span>
+          </Link>
+          <Link to="/big-expenses" style={linkStyle} onClick={onClose}>
+            <BiTrendingUp />
+            <span>Big Expenses</span>
           </Link>
           <Link to="/categories" style={linkStyle} onClick={onClose}>
             <BiCustomize />

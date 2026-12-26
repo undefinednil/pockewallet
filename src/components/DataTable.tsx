@@ -1,9 +1,9 @@
-import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { BiChevronDown, BiChevronUp, BiMenu } from "react-icons/bi";
 import { Link } from "react-router-dom";
 import { useDisclosure } from "../hooks/useDisclosure";
 import { Categories } from "../localStorage/categories";
-import { Expenses } from "../localStorage/expenses";
+import type { ExpenseStore, TaggedExpense } from "../localStorage/expenseStore";
 import { Settings } from "../localStorage/settings";
 import type { Wallets } from "../localStorage/wallets";
 import { SortMode, ViewMode } from "../utils/consts";
@@ -19,6 +19,7 @@ type DisplayData = {
   amount: number;
   currency: string;
   recurrenceId?: string;
+  big?: boolean;
 };
 
 export function DataTable({
@@ -26,14 +27,18 @@ export function DataTable({
   categories,
   wallet,
   wallets,
-  setExpenses,
+  store,
+  bigStore,
+  reload,
   viewMode,
 }: {
-  displayData: Expenses.Expense[];
+  displayData: TaggedExpense[];
   categories: Categories.Category[];
   wallet: Wallets.Wallet | null;
   wallets: Wallets.Wallet[];
-  setExpenses: Dispatch<SetStateAction<Expenses.Expense[]>>;
+  store: ExpenseStore;
+  bigStore?: ExpenseStore;
+  reload: () => void;
   viewMode: ViewMode;
 }) {
   const [settings] = useState<Settings.Settings>(Settings.read());
@@ -41,6 +46,7 @@ export function DataTable({
   const [currentExpenseId, setCurrentExpenseId] = useState<string>(
     expenses[0]?.id ?? "",
   );
+  const [currentIsBig, setCurrentIsBig] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>(SortMode.DateDesc);
 
   const editWallet = useMemo(() => {
@@ -54,7 +60,7 @@ export function DataTable({
   const shownDates = new Set<string>();
 
   const transformed = useMemo(() => {
-    function transformData(expenses: Expenses.Expense[]): DisplayData[] {
+    function transformData(expenses: TaggedExpense[]): DisplayData[] {
       return expenses.map((expense, i) => {
         return {
           id: expense.id ?? i.toString(),
@@ -71,6 +77,7 @@ export function DataTable({
           currency:
             wallets.find((w) => w.id === expense.walletId)?.currency ?? "",
           recurrenceId: expense.recurrenceId,
+          big: expense.big,
         };
       });
     }
@@ -113,7 +120,8 @@ export function DataTable({
         <AddRecordForm
           categories={categories}
           wallet={editWallet}
-          setExpenses={setExpenses}
+          store={currentIsBig && bigStore ? bigStore : store}
+          onSaved={reload}
           year={0}
           month={0}
           day={0}
@@ -223,6 +231,7 @@ export function DataTable({
                       <DropdownItem
                         onClick={() => {
                           setCurrentExpenseId(d.id);
+                          setCurrentIsBig(!!d.big);
                           onOpen();
                         }}
                       >
@@ -231,8 +240,8 @@ export function DataTable({
                       <DropdownItem
                         style={{ color: "#ee0000" }}
                         onClick={() => {
-                          Expenses.remove(d.id);
-                          setExpenses(Expenses.readAll());
+                          (d.big && bigStore ? bigStore : store).remove(d.id);
+                          reload();
                         }}
                       >
                         Delete

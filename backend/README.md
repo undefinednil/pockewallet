@@ -73,7 +73,7 @@ Auth errors: `401` when the session is missing/invalid (access + username cookie
 
 - **Timezone bucketing.** The client sends `getTimezoneOffset()` in minutes (e.g. `-480` for UTC+8); the server converts timestamps to local time with that offset and buckets expenses into local years.
 - **Expenses.** Stored per user with a `live` or `backup` tag. Push deletes the target local year's live rows and inserts the payload (transactional); pull returns the live rows for that year ordered by timestamp; backup deletes the backup rows for the range and copies the live rows in.
-- **Other data.** Categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo are stored as one JSON payload per user per tag; push replaces the live payload, pull returns it (missing fields are normalized to empty defaults).
+- **Other data.** Categories, wallets, recurrences, synonyms, exchanges, big expenses, recent descriptions, settings, and memo are stored as one JSON payload per user per tag; push replaces the live payload, pull returns it (missing fields are normalized to empty defaults).
 - **Fresh schema.** There is no legacy server data and no migration. A user's existing browser data is uploaded simply by logging in and using Push on the Sync page.
 
 ## OAuth flow

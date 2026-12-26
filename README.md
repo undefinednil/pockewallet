@@ -5,6 +5,7 @@ A simple PWA to track your expenses. Data lives in the browser (localStorage), s
 ## Features
 
 - Expense records with amount, time, and category.
+- A separate Big Expenses list with the same records, views, and filters. A settings toggle can also show big expenses on the regular Expenses page.
 - Customizable categories.
 - Multiple wallets management, including wallet-to-wallet exchanges.
 - Recurring expenses with automatic tracking, including creating upcoming occurrences early (records a payment before its due date and updates the recurrence amount if the price changed).
@@ -96,9 +97,9 @@ The server listens on `:8080` and serves the API. To also serve the built SPA, p
   - **Pull** returns the live expenses for that year and replaces the local year's expenses.
   - **Backup** snapshots the live year into the backup copy.
   - **Offload** is client-side only: it removes the local year's expenses to free browser storage, no server call.
-- **Other data.** Categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo are stored as a single JSON payload per user (live plus backup). Push uploads the local state; pull overwrites local state.
+- **Other data.** Categories, wallets, recurrences, synonyms, exchanges, big expenses, recent descriptions, settings, and memo are stored as a single JSON payload per user (live plus backup). Push uploads the local state; pull overwrites local state.
 - **Uploading existing data.** After upgrading, a user's existing browser data is not on the server yet — log in and use **Push** on the Sync page for each year plus **Push** for the other data.
-- **Local JSON backup.** The Sync page can export all local data (expenses across all years plus categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo) to one JSON file, and import it back. Importing replaces all local data and works without logging in.
+- **Local JSON backup.** The Sync page can export all local data (expenses across all years plus big expenses, categories, wallets, recurrences, synonyms, exchanges, recent descriptions, settings, and memo) to one JSON file, and import it back. Importing replaces all local data and works without logging in.
 
 ## Deployment
 

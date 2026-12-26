@@ -5,6 +5,7 @@ import { PageLayout } from "../components/PageLayout";
 import { oAuthSdk } from "../endpoints/oauth";
 import { useDisclosure } from "../hooks/useDisclosure";
 import { Backup } from "../localStorage/backup";
+import { BigExpenses } from "../localStorage/bigExpenses";
 import { Categories } from "../localStorage/categories";
 import { Exchanges } from "../localStorage/exchanges";
 import { Expenses } from "../localStorage/expenses";
@@ -249,6 +250,7 @@ export function SyncView() {
         recurrences: Recurrences.readAll(),
         synonyms: Synonyms.readAll(),
         exchanges: Exchanges.readAll(),
+        bigExpenses: BigExpenses.readAll(),
         recentDescriptions: RecentDescriptions.readAll(),
         settings: JSON.stringify(Settings.read()),
         timestamp: Date.now(),
@@ -274,6 +276,9 @@ export function SyncView() {
         recurrences: Recurrences.Recurrence[];
         synonyms: Synonyms.SynonymGroup[];
         exchanges: Exchanges.Exchange[];
+        // Absent on servers that predate big expenses; keep the local list
+        // in that case instead of wiping it.
+        bigExpenses?: BigExpenses.Expense[];
         recentDescriptions: RecentDescriptions.Store;
         settings: string;
         memo: string;
@@ -283,6 +288,9 @@ export function SyncView() {
       Recurrences.writeAll(data.recurrences ?? []);
       Synonyms.writeAll(data.synonyms ?? []);
       Exchanges.writeAll(data.exchanges ?? []);
+      if (Array.isArray(data.bigExpenses)) {
+        BigExpenses.writeAll(data.bigExpenses);
+      }
       RecentDescriptions.writeAll(data.recentDescriptions ?? {});
       if (data.settings) {
         Settings.write(JSON.parse(data.settings) as Settings.Settings);
@@ -334,7 +342,7 @@ export function SyncView() {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
       setMessage({
-        text: `Exported ${backup.data.expenses.length} expenses and all other local data`,
+        text: `Exported ${backup.data.expenses.length} expenses, ${backup.data.bigExpenses.length} big expenses, and all other local data`,
         ok: true,
       });
     } catch (err) {
@@ -354,7 +362,7 @@ export function SyncView() {
       const backup = Backup.parse(await file.text());
       setPendingAction({
         title: "Import backup?",
-        message: `Import "${file.name}" (${backup.data.expenses.length} expenses)? This will replace all local data in this browser.`,
+        message: `Import "${file.name}" (${backup.data.expenses.length} expenses, ${backup.data.bigExpenses.length} big expenses)? This will replace all local data in this browser.`,
         action: async () => {
           try {
             Backup.importAll(backup);
@@ -709,7 +717,8 @@ export function SyncView() {
             {/* ── Other data ── */}
             <div style={sectionStyle}>
               <div style={sectionTitle}>
-                Categories / Wallets / Recurrences / Synonyms / Memo / Settings
+                Categories / Wallets / Recurrences / Synonyms / Big Expenses /
+                Memo / Settings
               </div>
               <div style={{ ...tsStyle, marginBottom: "0.5rem" }}>
                 Server: {serverInfo?.hasOtherData ? "exists" : "none"} (

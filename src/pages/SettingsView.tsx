@@ -24,6 +24,7 @@ export function SettingsView() {
   const combineDateInputId = `${idPrefix}-combine-date`;
   const displayCurrencyInputId = `${idPrefix}-display-currency`;
   const displayCountInputId = `${idPrefix}-display-count`;
+  const includeBigExpensesInputId = `${idPrefix}-include-big-expenses`;
 
   useEffect(() => {
     openDb();
@@ -228,6 +229,32 @@ export function SettingsView() {
                 setSettings((prev) => ({
                   ...prev,
                   displayCount: event.target.checked,
+                }));
+              }}
+            />
+            <span className="switch-slider" />
+          </label>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBlock: "0.5rem",
+          }}
+        >
+          <label htmlFor={includeBigExpensesInputId}>
+            Show Big Expenses on Expenses Page
+          </label>
+          <label className="switch">
+            <input
+              id={includeBigExpensesInputId}
+              type="checkbox"
+              checked={settings.includeBigExpenses}
+              onChange={(event) => {
+                setSettings((prev) => ({
+                  ...prev,
+                  includeBigExpenses: event.target.checked,
                 }));
               }}
             />

@@ -8,6 +8,7 @@ export namespace Settings {
     displayConciseDate: boolean;
     combineDate: boolean;
     displayCount: boolean;
+    includeBigExpenses: boolean;
     defaultWallet: string;
     defaultViewMode: ViewMode;
   };
@@ -18,6 +19,7 @@ export namespace Settings {
     displayConciseDate: true,
     combineDate: true,
     displayCount: true,
+    includeBigExpenses: false,
     defaultWallet: "",
     defaultViewMode: ViewMode.Daily,
   };
